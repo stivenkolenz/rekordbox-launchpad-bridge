@@ -11,8 +11,13 @@ I J K L   I J K L
 M N O P   M N O P
 ```
 
-Press a lit pad to trigger its cue. Unlit pads are ignored to avoid creating
-cues by accident.
+Press a bright pad to trigger its cue. Dim pads mark empty slots and their
+presses are ignored.
+
+Open **CUE → Настроить раскладку…** to edit the 8×8 grid. Click a labeled
+pad, then an empty cell to move it or another labeled pad to swap them.
+**Применить** updates the Launchpad immediately and saves the layout for the
+next launch.
 
 1. Build with `zsh build.sh` and open `build/Launchpad Cue Bridge.app`.
 2. With the DDJ-FLX4 connected, open rekordbox in Performance mode. Open
@@ -35,4 +40,4 @@ uv pip install --python "$support/venv/bin/python" pyrekordbox==0.5.0
 ```
 
 The bridge sets the Launchpad to Programmer Mode. Quit from the CUE menu to
-clear the four rows. To return to the Launchpad's normal mode, reconnect it.
+clear the assigned pads. To return to the Launchpad's normal mode, reconnect it.

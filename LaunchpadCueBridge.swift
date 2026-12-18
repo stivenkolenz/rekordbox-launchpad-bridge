@@ -5,12 +5,7 @@ import CoreMIDI
 private let bridgeName = "Launchpad Cue Bridge"
 private let deckRows: [[UInt8]] = [[81, 71], [61, 51]]
 private let notesByDeck = deckRows.map { rows in rows.flatMap { row in (0..<8).map { row + UInt8($0) } } }
-// Keep the virtual MIDI addresses used in rekordbox independent of the physical layout.
-private let padsByDeck: [[UInt8]] = [0, 4].map { column in
-    [81, 71, 61, 51].flatMap { row in (0..<4).map { UInt8(row + column + $0) } }
-}
-private let padByCueNote = Dictionary(uniqueKeysWithValues: zip(notesByDeck.flatMap { $0 }, padsByDeck.flatMap { $0 }))
-private let cueNoteByPad = Dictionary(uniqueKeysWithValues: padByCueNote.map { ($0.value, $0.key) })
+private let layoutDefaultsKey = "LaunchpadPadLayout"
 private let programmerModeCommand: [UInt8] = [0xF0, 0, 0x20, 0x29, 2, 0x0D, 0x0E]
 private let rgbCommand: [UInt8] = [0xF0, 0, 0x20, 0x29, 2, 0x0D, 3]
 
@@ -47,6 +42,8 @@ private func noteMessages(_ packets: UnsafePointer<MIDIPacketList>) -> [UInt32] 
 private final class CueBridge: NSObject, NSApplicationDelegate {
     private let verbose = CommandLine.arguments.contains("--verbose")
     private let notes = notesByDeck.flatMap { $0 }
+    private var layout = PadLayout(cells: UserDefaults.standard.array(forKey: layoutDefaultsKey) as? [Int] ?? []) ?? .standard
+    private var editor: PadLayoutEditor?
     private var midiActiveNotes = Set<UInt8>()
     private var knownNotes = Set<UInt8>()
     private var heldPads = Set<UInt8>()
@@ -75,6 +72,10 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
         menu.addItem(connectionItem)
         menu.addItem(cueItem)
         menu.addItem(colorItem)
+        let editLayout = menu.addItem(
+            withTitle: "Настроить раскладку…", action: #selector(showLayoutEditor), keyEquivalent: ""
+        )
+        editLayout.target = self
         accessibilityItem.target = self
         accessibilityItem.isHidden = AXIsProcessTrusted()
         menu.addItem(accessibilityItem)
@@ -122,9 +123,36 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
         _ = AXIsProcessTrustedWithOptions(options)
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showLayoutEditor()
+        return false
+    }
+
+    @objc private func showLayoutEditor() {
+        if editor == nil {
+            editor = PadLayoutEditor(layout: layout) { [weak self] in self?.applyLayout($0) }
+        }
+        editor?.show(layout: layout)
+    }
+
+    private func applyLayout(_ updated: PadLayout) {
+        guard layout != updated else { return }
+        releaseHeldPads()
+        let assigned = Set(updated.assignedPads)
+        for pad in layout.assignedPads where !assigned.contains(pad) {
+            send([0x90, pad, 0])
+        }
+        layout = updated
+        UserDefaults.standard.set(updated.cells, forKey: layoutDefaultsKey)
+        for note in notes {
+            updatePad(note)
+        }
+        log("Applied Launchpad pad layout")
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         releaseHeldPads()
-        for pad in padsByDeck.flatMap({ $0 }) {
+        for pad in layout.assignedPads {
             send([0x90, pad, 0])
         }
         if client != 0 {
@@ -167,7 +195,8 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     private func forwardPads(_ messages: [UInt32]) {
         for message in messages {
             let pad = UInt8(truncatingIfNeeded: message >> 8)
-            guard let note = cueNoteByPad[pad] else { continue }
+            guard let slot = layout.slot(forPad: pad) else { continue }
+            let note = notes[slot - 1]
             let status = UInt8(message >> 16)
             let velocity = UInt8(truncatingIfNeeded: message)
             if status == 0x90 && velocity > 0 {
@@ -209,9 +238,9 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     }
 
     private func updatePad(_ note: UInt8) {
-        guard let pad = padByCueNote[note] else { return }
+        guard let index = notes.firstIndex(of: note), let pad = layout.pad(forSlot: index + 1) else { return }
         guard isActive(note) else {
-            send([0x90, pad, 0])
+            send(rgbCommand + [3, pad, 4, 4, 4, 0xF7])
             return
         }
         let color = cueColors[note] ?? 0xFFFFFF
@@ -221,9 +250,6 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
 
     private func isActive(_ note: UInt8) -> Bool {
         if let verified = verifiedPads[note] { return verified }
-        // rekordbox can report 127 for unassigned I–P when initializing the MIDI map.
-        // Require independent confirmation before allowing a press to affect those slots.
-        guard let index = notes.firstIndex(of: note), index % 16 < 8 else { return false }
         return midiActiveNotes.contains(note)
     }
 
@@ -248,7 +274,9 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
             updatePad(note)
             if isActive(note) {
                 let value = cueColors[note].map { String(format: "#%06X", $0) } ?? "white (color unavailable)"
-                if let pad = padByCueNote[note] { log("Physical pad \(pad): rekordbox color \(value)") }
+                if let index = notes.firstIndex(of: note), let pad = layout.pad(forSlot: index + 1) {
+                    log("Physical pad \(pad): rekordbox color \(value)")
+                }
             }
         }
         refreshMenu()

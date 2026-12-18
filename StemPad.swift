@@ -17,6 +17,14 @@ struct StemPad {
             case .drums: [0, 36, 127]
             }
         }
+
+        var flashingColor: UInt8 {
+            switch self {
+            case .vocal: 21
+            case .inst: 5
+            case .drums: 45
+            }
+        }
     }
 
     static let all = (1...2).flatMap { deck in
@@ -37,5 +45,13 @@ struct StemPad {
 
     var label: String {
         fx ? "\(deck)FX \(part.shortName)" : "\(deck) \(part.shortName)"
+    }
+
+    func lighting(at pad: UInt8, active: Bool?) -> [UInt8] {
+        switch active {
+        case .some(true): [3, pad] + part.color
+        case .some(false): [1, pad, part.flashingColor, 0]
+        case .none: [3, pad] + part.color.map { $0 / 8 }
+        }
     }
 }

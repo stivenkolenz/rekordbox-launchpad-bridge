@@ -19,7 +19,9 @@ the bottom of the right-hand column, then press the cue pad.
 
 The fifth row toggles Vocal (green), Inst (red) and Drums (blue) on each
 deck. The sixth row selects which stems receive effects. rekordbox applies
-that selection globally, so the two FX groups mirror one another.
+that selection globally, so the two FX groups mirror one another. Enabled
+controls are solid, disabled controls blink, and controls awaiting their
+first MIDI status stay dim.
 
 Open **CUE → Настроить раскладку…** to edit the 8×8 grid. Click a labeled
 pad, then an empty cell to move it or another labeled pad to swap them.

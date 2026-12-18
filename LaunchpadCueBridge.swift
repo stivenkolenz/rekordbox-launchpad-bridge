@@ -272,10 +272,10 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
             let value = UInt8(truncatingIfNeeded: message)
             let isActive = status == 0x90 && value > 0
             if !notes.contains(note) {
-                let stems = StemPad.all.enumerated().filter { $0.element.note == note }
-                guard !stems.isEmpty else { continue }
+                guard StemPad.all.contains(where: { $0.note == note }),
+                      stemState[note] != isActive else { continue }
                 stemState[note] = isActive
-                for (index, stem) in stems { updateStemPad(stem, index: index) }
+                updateStemPads(note: note)
                 log("rekordbox stem note \(note): \(isActive ? "on" : "off") (MIDI value \(value))")
                 continue
             }
@@ -311,13 +311,16 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
 
     private func redrawPads() {
         for note in notes { updatePad(note) }
-        for (index, stem) in StemPad.all.enumerated() { updateStemPad(stem, index: index) }
+        updateStemPads()
     }
 
-    private func updateStemPad(_ stem: StemPad, index: Int) {
-        guard let pad = layout.pad(forSlot: PadLayout.cueCount + index + 1) else { return }
-        let color = stemState[stem.note] == true ? stem.part.color : stem.part.color.map { $0 / 8 }
-        send(rgbCommand + [3, pad] + color + [0xF7])
+    private func updateStemPads(note: UInt8? = nil) {
+        var lighting = [UInt8]()
+        for (index, stem) in StemPad.all.enumerated() where note == nil || stem.note == note {
+            guard let pad = layout.pad(forSlot: PadLayout.cueCount + index + 1) else { continue }
+            lighting += stem.lighting(at: pad, active: stemState[stem.note])
+        }
+        if !lighting.isEmpty { send(rgbCommand + lighting + [0xF7]) }
     }
 
     private func applyColors(_ decks: [DeckFeedback], status: String) {

@@ -5,6 +5,12 @@ import CoreMIDI
 private let bridgeName = "Launchpad Cue Bridge"
 private let deckRows: [[UInt8]] = [[81, 71], [61, 51]]
 private let notesByDeck = deckRows.map { rows in rows.flatMap { row in (0..<8).map { row + UInt8($0) } } }
+// Keep the virtual MIDI addresses used in rekordbox independent of the physical layout.
+private let padsByDeck: [[UInt8]] = [0, 4].map { column in
+    [81, 71, 61, 51].flatMap { row in (0..<4).map { UInt8(row + column + $0) } }
+}
+private let padByCueNote = Dictionary(uniqueKeysWithValues: zip(notesByDeck.flatMap { $0 }, padsByDeck.flatMap { $0 }))
+private let cueNoteByPad = Dictionary(uniqueKeysWithValues: padByCueNote.map { ($0.value, $0.key) })
 private let programmerModeCommand: [UInt8] = [0xF0, 0, 0x20, 0x29, 2, 0x0D, 0x0E]
 private let rgbCommand: [UInt8] = [0xF0, 0, 0x20, 0x29, 2, 0x0D, 3]
 
@@ -118,8 +124,8 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         releaseHeldPads()
-        for note in notes {
-            send([0x90, note, 0])
+        for pad in padsByDeck.flatMap({ $0 }) {
+            send([0x90, pad, 0])
         }
         if client != 0 {
             MIDIClientDispose(client)
@@ -160,8 +166,8 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
 
     private func forwardPads(_ messages: [UInt32]) {
         for message in messages {
-            let note = UInt8(truncatingIfNeeded: message >> 8)
-            guard notes.contains(note) else { continue }
+            let pad = UInt8(truncatingIfNeeded: message >> 8)
+            guard let note = cueNoteByPad[pad] else { continue }
             let status = UInt8(message >> 16)
             let velocity = UInt8(truncatingIfNeeded: message)
             if status == 0x90 && velocity > 0 {
@@ -170,7 +176,7 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
                 guard heldPads.remove(note) != nil else { continue }
             }
             withPacket([status, note, velocity]) { MIDIReceived(virtualSource, $0) }
-            log("Launchpad to rekordbox: pad \(note), status \(status), velocity \(velocity)")
+            log("Launchpad to rekordbox: physical pad \(pad), cue note \(note), status \(status), velocity \(velocity)")
         }
     }
 
@@ -203,13 +209,14 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     }
 
     private func updatePad(_ note: UInt8) {
+        guard let pad = padByCueNote[note] else { return }
         guard isActive(note) else {
-            send([0x90, note, 0])
+            send([0x90, pad, 0])
             return
         }
         let color = cueColors[note] ?? 0xFFFFFF
         let rgb = [16, 8, 0].map { UInt8(truncatingIfNeeded: color >> $0) >> 1 }
-        send(rgbCommand + [3, note] + rgb + [0xF7])
+        send(rgbCommand + [3, pad] + rgb + [0xF7])
     }
 
     private func isActive(_ note: UInt8) -> Bool {
@@ -241,7 +248,7 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
             updatePad(note)
             if isActive(note) {
                 let value = cueColors[note].map { String(format: "#%06X", $0) } ?? "white (color unavailable)"
-                log("Pad \(note): rekordbox color \(value)")
+                if let pad = padByCueNote[note] { log("Physical pad \(pad): rekordbox color \(value)") }
             }
         }
         refreshMenu()

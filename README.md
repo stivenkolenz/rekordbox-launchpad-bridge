@@ -1,7 +1,16 @@
 # Launchpad Cue Bridge
 
-Shows and triggers rekordbox Hot Cue slots on a Launchpad Mini MK3. The top
-two rows are deck 1 (A–H and I–P). The next two rows are deck 2 (A–H and I–P).
+Shows and triggers rekordbox Hot Cue slots on a Launchpad Mini MK3. Each
+deck gets a 4×4 block at the top of the grid.
+
+```text
+Deck 1    Deck 2
+A B C D   A B C D
+E F G H   E F G H
+I J K L   I J K L
+M N O P   M N O P
+```
+
 Press a lit pad to trigger its cue. Unlit pads are ignored to avoid creating
 cues by accident.
 

@@ -1,6 +1,7 @@
 import Foundation
 
 struct PadLayout: Equatable {
+    static let cueCount = 32
     static let gridNotes: [UInt8] = (0..<8).flatMap { row in
         (0..<8).map { column in UInt8((8 - row) * 10 + column + 1) }
     }
@@ -15,9 +16,28 @@ struct PadLayout: Equatable {
     private(set) var cells: [Int]
 
     init?(cells: [Int]) {
-        guard cells.count == Self.gridNotes.count,
-              cells.filter({ $0 != 0 }).sorted() == Array(1...32) else { return nil }
-        self.cells = cells
+        guard cells.count == Self.gridNotes.count else { return nil }
+        let assignments = cells.filter { $0 != 0 }.sorted()
+        if assignments == Array(1...(Self.cueCount + StemPad.all.count)) {
+            self.cells = cells
+            return
+        }
+        guard assignments == Array(1...Self.cueCount) else { return nil }
+        var migrated = cells
+        var unplaced = [Int]()
+        for (index, stem) in StemPad.all.enumerated() {
+            let slot = Self.cueCount + index + 1
+            if migrated[stem.preferredPosition] == 0 {
+                migrated[stem.preferredPosition] = slot
+            } else {
+                unplaced.append(slot)
+            }
+        }
+        for slot in unplaced {
+            guard let position = migrated.firstIndex(of: 0) else { return nil }
+            migrated[position] = slot
+        }
+        self.cells = migrated
     }
 
     var assignedPads: [UInt8] {
@@ -40,6 +60,7 @@ struct PadLayout: Equatable {
     }
 
     static func label(forSlot slot: Int) -> String {
+        if slot > cueCount { return StemPad.all[slot - cueCount - 1].label }
         let deck = (slot - 1) / 16 + 1
         let letter = Array("ABCDEFGHIJKLMNOP")[(slot - 1) % 16]
         return "\(deck)\(letter)"

@@ -9,16 +9,23 @@ A B C D   A B C D
 E F G H   E F G H
 I J K L   I J K L
 M N O P   M N O P
+V I D ·   V I D ·   Stems
+V I D ·   V I D ·   Stem FX
 ```
 
 Press a bright pad to trigger its cue or a dim pad to set a cue at the
 current playhead position. To delete a cue, hold the red round button at
 the bottom of the right-hand column, then press the cue pad.
 
+The fifth row toggles Vocal (green), Inst (red) and Drums (blue) on each
+deck. The sixth row selects which stems receive effects. rekordbox applies
+that selection globally, so the two FX groups mirror one another.
+
 Open **CUE → Настроить раскладку…** to edit the 8×8 grid. Click a labeled
 pad, then an empty cell to move it or another labeled pad to swap them.
 **Применить** updates the Launchpad immediately and saves the layout for the
-next launch.
+next launch. On upgrade, the stems are added in free cells without moving
+existing cue assignments.
 
 **CUE → Насыщенные цвета** boosts occupied pads by default while retaining
 the cue's hue. Turn it off to send the original rekordbox RGB values.

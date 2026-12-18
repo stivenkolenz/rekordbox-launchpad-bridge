@@ -36,7 +36,7 @@ final class PadLayoutEditor: NSObject {
     }
 
     private func buildContent() {
-        let description = NSTextField(labelWithString: "1A–1P — дека 1     2A–2P — дека 2")
+        let description = NSTextField(labelWithString: "1 / 2 — дека     Voc / Inst / Dr — стемы     FX — общие эффекты")
         let grid = NSStackView()
         grid.orientation = .vertical
         grid.spacing = 4

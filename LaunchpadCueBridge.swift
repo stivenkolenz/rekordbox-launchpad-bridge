@@ -59,8 +59,9 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     private var editor: PadLayoutEditor?
     private var midiActiveNotes = Set<UInt8>()
     private var knownNotes = Set<UInt8>()
-    private var heldPads = [UInt8: UInt8]()
+    private var heldPads = [UInt8: (pad: UInt8, channel: UInt8)]()
     private var deleteHeld = false
+    private var stemState = [UInt8: Bool]()
     private var cueColors = [UInt8: UInt32]()
     private var verifiedPads = [UInt8: Bool]()
     private var colorReader: RekordboxColors?
@@ -173,9 +174,7 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
         }
         layout = updated
         UserDefaults.standard.set(updated.cells, forKey: layoutDefaultsKey)
-        for note in notes {
-            updatePad(note)
-        }
+        redrawPads()
         log("Applied Launchpad pad layout")
     }
 
@@ -210,9 +209,7 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
         if device != 0 {
             send(programmerModeCommand + [1, 0xF7])
             updateDeleteButton()
-            for note in notes {
-                updatePad(note)
-            }
+            redrawPads()
         }
         log(device == 0 ? "Launchpad disconnected" : "Launchpad connected in Programmer Mode")
         refreshMenu()
@@ -239,15 +236,17 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
                 continue
             }
             guard let slot = layout.slot(forPad: pad) else { continue }
-            let note = notes[slot - 1]
+            let isCue = slot <= PadLayout.cueCount
+            let note = isCue ? notes[slot - 1] : StemPad.all[slot - PadLayout.cueCount - 1].note
             let channel: UInt8
             if status == 0x90 && velocity > 0 {
-                guard heldPads[note] == nil else { continue }
+                guard heldPads[note] == nil, !deleteHeld || isCue else { continue }
                 channel = deleteHeld ? 1 : 0
-                heldPads[note] = channel
+                heldPads[note] = (pad, channel)
             } else {
-                guard let pressedChannel = heldPads.removeValue(forKey: note) else { continue }
-                channel = pressedChannel
+                guard let press = heldPads[note], press.pad == pad else { continue }
+                heldPads.removeValue(forKey: note)
+                channel = press.channel
             }
             withPacket([status | channel, note, velocity]) { MIDIReceived(virtualSource, $0) }
             log("Launchpad to rekordbox: physical pad \(pad), cue note \(note), status \(status | channel), velocity \(velocity)")
@@ -259,8 +258,8 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     }
 
     private func releaseHeldPads() {
-        for (note, channel) in heldPads {
-            withPacket([0x80 | channel, note, 0]) { MIDIReceived(virtualSource, $0) }
+        for (note, press) in heldPads {
+            withPacket([0x80 | press.channel, note, 0]) { MIDIReceived(virtualSource, $0) }
         }
         heldPads.removeAll()
     }
@@ -271,8 +270,15 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
             guard status == 0x90 || status == 0x80 else { continue }
             let note = UInt8(truncatingIfNeeded: message >> 8)
             let value = UInt8(truncatingIfNeeded: message)
-            guard notes.contains(note) else { continue }
             let isActive = status == 0x90 && value > 0
+            if !notes.contains(note) {
+                let stems = StemPad.all.enumerated().filter { $0.element.note == note }
+                guard !stems.isEmpty else { continue }
+                stemState[note] = isActive
+                for (index, stem) in stems { updateStemPad(stem, index: index) }
+                log("rekordbox stem note \(note): \(isActive ? "on" : "off") (MIDI value \(value))")
+                continue
+            }
             knownNotes.insert(note)
             if isActive {
                 midiActiveNotes.insert(note)
@@ -301,6 +307,17 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     private func isActive(_ note: UInt8) -> Bool {
         if let verified = verifiedPads[note] { return verified }
         return midiActiveNotes.contains(note)
+    }
+
+    private func redrawPads() {
+        for note in notes { updatePad(note) }
+        for (index, stem) in StemPad.all.enumerated() { updateStemPad(stem, index: index) }
+    }
+
+    private func updateStemPad(_ stem: StemPad, index: Int) {
+        guard let pad = layout.pad(forSlot: PadLayout.cueCount + index + 1) else { return }
+        let color = stemState[stem.note] == true ? stem.part.color : stem.part.color.map { $0 / 8 }
+        send(rgbCommand + [3, pad] + color + [0xF7])
     }
 
     private func applyColors(_ decks: [DeckFeedback], status: String) {

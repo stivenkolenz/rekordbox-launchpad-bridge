@@ -19,6 +19,9 @@ pad, then an empty cell to move it or another labeled pad to swap them.
 **Применить** updates the Launchpad immediately and saves the layout for the
 next launch.
 
+**CUE → Насыщенные цвета** boosts occupied pads by default while retaining
+the cue's hue. Turn it off to send the original rekordbox RGB values.
+
 1. Build with `zsh build.sh` and open `build/Launchpad Cue Bridge.app`.
 2. With the DDJ-FLX4 connected, open rekordbox in Performance mode. Open
    **MIDI**, select **Launchpad Cue Bridge**, and import the included

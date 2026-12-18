@@ -6,8 +6,19 @@ private let bridgeName = "Launchpad Cue Bridge"
 private let deckRows: [[UInt8]] = [[81, 71], [61, 51]]
 private let notesByDeck = deckRows.map { rows in rows.flatMap { row in (0..<8).map { row + UInt8($0) } } }
 private let layoutDefaultsKey = "LaunchpadPadLayout"
+private let colorBoostDefaultsKey = "LaunchpadColorBoost"
 private let programmerModeCommand: [UInt8] = [0xF0, 0, 0x20, 0x29, 2, 0x0D, 0x0E]
 private let rgbCommand: [UInt8] = [0xF0, 0, 0x20, 0x29, 2, 0x0D, 3]
+
+private func launchpadRGB(_ color: UInt32, boosted: Bool) -> [UInt8] {
+    let channels = [16, 8, 0].map { Int(UInt8(truncatingIfNeeded: color >> $0) >> 1) }
+    guard boosted, let darkest = channels.min(), let brightest = channels.max(),
+          darkest < brightest else { return channels.map(UInt8.init) }
+    // Applying the same offset and scale to all channels keeps the hue.
+    let offset = darkest * 3 / 5
+    let range = brightest - offset
+    return channels.map { UInt8((($0 - offset) * 127 + range / 2) / range) }
+}
 
 private func endpointName(_ endpoint: MIDIEndpointRef) -> String {
     var name: Unmanaged<CFString>?
@@ -43,6 +54,7 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     private let verbose = CommandLine.arguments.contains("--verbose")
     private let notes = notesByDeck.flatMap { $0 }
     private var layout = PadLayout(cells: UserDefaults.standard.array(forKey: layoutDefaultsKey) as? [Int] ?? []) ?? .standard
+    private var colorBoost = UserDefaults.standard.object(forKey: colorBoostDefaultsKey) as? Bool ?? true
     private var editor: PadLayoutEditor?
     private var midiActiveNotes = Set<UInt8>()
     private var knownNotes = Set<UInt8>()
@@ -76,6 +88,11 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
             withTitle: "Настроить раскладку…", action: #selector(showLayoutEditor), keyEquivalent: ""
         )
         editLayout.target = self
+        let boostColors = menu.addItem(
+            withTitle: "Насыщенные цвета", action: #selector(toggleColorBoost(_:)), keyEquivalent: ""
+        )
+        boostColors.target = self
+        boostColors.state = colorBoost ? .on : .off
         accessibilityItem.target = self
         accessibilityItem.isHidden = AXIsProcessTrusted()
         menu.addItem(accessibilityItem)
@@ -133,6 +150,16 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
             editor = PadLayoutEditor(layout: layout) { [weak self] in self?.applyLayout($0) }
         }
         editor?.show(layout: layout)
+    }
+
+    @objc private func toggleColorBoost(_ item: NSMenuItem) {
+        colorBoost.toggle()
+        item.state = colorBoost ? .on : .off
+        UserDefaults.standard.set(colorBoost, forKey: colorBoostDefaultsKey)
+        for note in notes where isActive(note) {
+            updatePad(note)
+        }
+        log("Launchpad color boost: \(colorBoost ? "on" : "off")")
     }
 
     private func applyLayout(_ updated: PadLayout) {
@@ -244,7 +271,7 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
             return
         }
         let color = cueColors[note] ?? 0xFFFFFF
-        let rgb = [16, 8, 0].map { UInt8(truncatingIfNeeded: color >> $0) >> 1 }
+        let rgb = launchpadRGB(color, boosted: colorBoost)
         send(rgbCommand + [3, pad] + rgb + [0xF7])
     }
 
@@ -273,9 +300,10 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
             || (isActive(note) && previousColors[note] != cueColors[note]) {
             updatePad(note)
             if isActive(note) {
+                let color = cueColors[note] ?? 0xFFFFFF
                 let value = cueColors[note].map { String(format: "#%06X", $0) } ?? "white (color unavailable)"
                 if let index = notes.firstIndex(of: note), let pad = layout.pad(forSlot: index + 1) {
-                    log("Physical pad \(pad): rekordbox color \(value)")
+                    log("Physical pad \(pad): rekordbox color \(value), Launchpad RGB \(launchpadRGB(color, boosted: colorBoost))")
                 }
             }
         }

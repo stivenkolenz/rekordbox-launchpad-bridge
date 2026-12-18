@@ -7,6 +7,7 @@ private let deckRows: [[UInt8]] = [[81, 71], [61, 51]]
 private let notesByDeck = deckRows.map { rows in rows.flatMap { row in (0..<8).map { row + UInt8($0) } } }
 private let layoutDefaultsKey = "LaunchpadPadLayout"
 private let colorBoostDefaultsKey = "LaunchpadColorBoost"
+private let deleteButton: UInt8 = 19
 private let programmerModeCommand: [UInt8] = [0xF0, 0, 0x20, 0x29, 2, 0x0D, 0x0E]
 private let rgbCommand: [UInt8] = [0xF0, 0, 0x20, 0x29, 2, 0x0D, 3]
 
@@ -26,7 +27,7 @@ private func endpointName(_ endpoint: MIDIEndpointRef) -> String {
     return name?.takeRetainedValue() as String? ?? ""
 }
 
-private func noteMessages(_ packets: UnsafePointer<MIDIPacketList>) -> [UInt32] {
+private func channelMessages(_ packets: UnsafePointer<MIDIPacketList>) -> [UInt32] {
     var messages: [UInt32] = []
     var packet = UnsafeMutablePointer(mutating: packets).pointer(to: \.packet)!
     for _ in 0..<packets.pointee.numPackets {
@@ -35,7 +36,7 @@ private func noteMessages(_ packets: UnsafePointer<MIDIPacketList>) -> [UInt32] 
             var index = 0
             while index + 2 < Int(bytes.length) {
                 let status = buffer[index]
-                if status == 0x90 || status == 0x80,
+                if status == 0x90 || status == 0x80 || status == 0xB0,
                    buffer[index + 1] < 0x80, buffer[index + 2] < 0x80 {
                     let word = UInt32(status) << 16 | UInt32(buffer[index + 1]) << 8 | UInt32(buffer[index + 2])
                     messages.append(word)
@@ -58,7 +59,8 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     private var editor: PadLayoutEditor?
     private var midiActiveNotes = Set<UInt8>()
     private var knownNotes = Set<UInt8>()
-    private var heldPads = Set<UInt8>()
+    private var heldPads = [UInt8: UInt8]()
+    private var deleteHeld = false
     private var cueColors = [UInt8: UInt32]()
     private var verifiedPads = [UInt8: Bool]()
     private var colorReader: RekordboxColors?
@@ -110,13 +112,13 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
         }) == noErr,
         MIDIOutputPortCreate(client, "Launchpad LEDs" as CFString, &output) == noErr,
         MIDIInputPortCreateWithBlock(client, "Launchpad pads" as CFString, &input, { [weak self] packets, _ in
-            let messages = noteMessages(packets)
+            let messages = channelMessages(packets)
             guard !messages.isEmpty else { return }
             DispatchQueue.main.async { [weak self] in self?.forwardPads(messages) }
         }) == noErr,
         MIDISourceCreate(client, name, &virtualSource) == noErr,
         MIDIDestinationCreateWithBlock(client, name, &virtualDestination, { [weak self] packets, _ in
-            let messages = noteMessages(packets)
+            let messages = channelMessages(packets)
             guard !messages.isEmpty else { return }
             DispatchQueue.main.async { [weak self] in self?.receive(messages) }
         }) == noErr else {
@@ -179,6 +181,7 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         releaseHeldPads()
+        send([0xB0, deleteButton, 0])
         for pad in layout.assignedPads {
             send([0x90, pad, 0])
         }
@@ -194,6 +197,8 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
         if source != launchpadSource {
             if launchpadSource != 0 { MIDIPortDisconnectSource(input, launchpadSource) }
             releaseHeldPads()
+            deleteHeld = false
+            updateDeleteButton()
             launchpadSource = 0
             if source != 0, MIDIPortConnectSource(input, source, nil) == noErr {
                 launchpadSource = source
@@ -204,6 +209,7 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
         launchpad = device
         if device != 0 {
             send(programmerModeCommand + [1, 0xF7])
+            updateDeleteButton()
             for note in notes {
                 updatePad(note)
             }
@@ -222,23 +228,39 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     private func forwardPads(_ messages: [UInt32]) {
         for message in messages {
             let pad = UInt8(truncatingIfNeeded: message >> 8)
-            guard let slot = layout.slot(forPad: pad) else { continue }
-            let note = notes[slot - 1]
             let status = UInt8(message >> 16)
             let velocity = UInt8(truncatingIfNeeded: message)
-            if status == 0x90 && velocity > 0 {
-                guard isActive(note), heldPads.insert(note).inserted else { continue }
-            } else {
-                guard heldPads.remove(note) != nil else { continue }
+            if status == 0xB0 {
+                if pad == deleteButton {
+                    deleteHeld = velocity > 0
+                    updateDeleteButton()
+                    log("Launchpad delete modifier: \(deleteHeld ? "on" : "off")")
+                }
+                continue
             }
-            withPacket([status, note, velocity]) { MIDIReceived(virtualSource, $0) }
-            log("Launchpad to rekordbox: physical pad \(pad), cue note \(note), status \(status), velocity \(velocity)")
+            guard let slot = layout.slot(forPad: pad) else { continue }
+            let note = notes[slot - 1]
+            let channel: UInt8
+            if status == 0x90 && velocity > 0 {
+                guard heldPads[note] == nil else { continue }
+                channel = deleteHeld ? 1 : 0
+                heldPads[note] = channel
+            } else {
+                guard let pressedChannel = heldPads.removeValue(forKey: note) else { continue }
+                channel = pressedChannel
+            }
+            withPacket([status | channel, note, velocity]) { MIDIReceived(virtualSource, $0) }
+            log("Launchpad to rekordbox: physical pad \(pad), cue note \(note), status \(status | channel), velocity \(velocity)")
         }
     }
 
+    private func updateDeleteButton() {
+        send(rgbCommand + [3, deleteButton, deleteHeld ? 127 : 16, 0, 0, 0xF7])
+    }
+
     private func releaseHeldPads() {
-        for note in heldPads {
-            withPacket([0x80, note, 0]) { MIDIReceived(virtualSource, $0) }
+        for (note, channel) in heldPads {
+            withPacket([0x80 | channel, note, 0]) { MIDIReceived(virtualSource, $0) }
         }
         heldPads.removeAll()
     }
@@ -246,6 +268,7 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     private func receive(_ messages: [UInt32]) {
         for message in messages {
             let status = UInt8(message >> 16)
+            guard status == 0x90 || status == 0x80 else { continue }
             let note = UInt8(truncatingIfNeeded: message >> 8)
             let value = UInt8(truncatingIfNeeded: message)
             guard notes.contains(note) else { continue }

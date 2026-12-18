@@ -11,8 +11,9 @@ I J K L   I J K L
 M N O P   M N O P
 ```
 
-Press a bright pad to trigger its cue. Dim pads mark empty slots and their
-presses are ignored.
+Press a bright pad to trigger its cue or a dim pad to set a cue at the
+current playhead position. To delete a cue, hold the red round button at
+the bottom of the right-hand column, then press the cue pad.
 
 Open **CUE → Настроить раскладку…** to edit the 8×8 grid. Click a labeled
 pad, then an empty cell to move it or another labeled pad to swap them.

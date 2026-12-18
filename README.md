@@ -9,8 +9,8 @@ A B C D   A B C D
 E F G H   E F G H
 I J K L   I J K L
 M N O P   M N O P
-V I D ·   V I D ·   Stems
-V I D ·   V I D ·   Stem FX
+V I D +   V I D +   Stems / semitone up
+V I D −   V I D −   Stem FX / semitone down
 ```
 
 Press a bright pad to trigger its cue or a dim pad to set a cue at the
@@ -23,11 +23,14 @@ that selection globally, so the two FX groups mirror one another. Enabled
 controls are solid, disabled controls blink, and controls awaiting their
 first MIDI status stay dim.
 
+The rightmost cells of each block in rows five and six shift the deck's key
+up (+, amber) or down (−, purple) by one semitone per press.
+
 Open **CUE → Настроить раскладку…** to edit the 8×8 grid. Click a labeled
 pad, then an empty cell to move it or another labeled pad to swap them.
 **Применить** updates the Launchpad immediately and saves the layout for the
-next launch. On upgrade, the stems are added in free cells without moving
-existing cue assignments.
+next launch. On upgrade, new controls are added in free cells without
+moving existing assignments.
 
 **CUE → Насыщенные цвета** boosts occupied pads by default while retaining
 the cue's hue. Turn it off to send the original rekordbox RGB values.

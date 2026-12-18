@@ -5,6 +5,7 @@ import CoreMIDI
 private let bridgeName = "Launchpad Cue Bridge"
 private let deckRows: [[UInt8]] = [[81, 71], [61, 51]]
 private let notesByDeck = deckRows.map { rows in rows.flatMap { row in (0..<8).map { row + UInt8($0) } } }
+private let notesBySlot = notesByDeck.flatMap { $0 } + StemPad.all.map(\.note) + KeyPad.all.map(\.note)
 private let layoutDefaultsKey = "LaunchpadPadLayout"
 private let colorBoostDefaultsKey = "LaunchpadColorBoost"
 private let deleteButton: UInt8 = 19
@@ -237,7 +238,7 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
             }
             guard let slot = layout.slot(forPad: pad) else { continue }
             let isCue = slot <= PadLayout.cueCount
-            let note = isCue ? notes[slot - 1] : StemPad.all[slot - PadLayout.cueCount - 1].note
+            let note = notesBySlot[slot - 1]
             let channel: UInt8
             if status == 0x90 && velocity > 0 {
                 guard heldPads[note] == nil, !deleteHeld || isCue else { continue }
@@ -249,7 +250,8 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
                 channel = press.channel
             }
             withPacket([status | channel, note, velocity]) { MIDIReceived(virtualSource, $0) }
-            log("Launchpad to rekordbox: physical pad \(pad), cue note \(note), status \(status | channel), velocity \(velocity)")
+            if slot > PadLayout.keyOffset { updateKeyPad(KeyPad.all[slot - PadLayout.keyOffset - 1], at: pad) }
+            log("Launchpad to rekordbox: physical pad \(pad), \(PadLayout.label(forSlot: slot)), note \(note), status \(status | channel), velocity \(velocity)")
         }
     }
 
@@ -262,6 +264,7 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
             withPacket([0x80 | press.channel, note, 0]) { MIDIReceived(virtualSource, $0) }
         }
         heldPads.removeAll()
+        updateKeyPads()
     }
 
     private func receive(_ messages: [UInt32]) {
@@ -312,6 +315,18 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     private func redrawPads() {
         for note in notes { updatePad(note) }
         updateStemPads()
+        updateKeyPads()
+    }
+
+    private func updateKeyPads() {
+        for (index, key) in KeyPad.all.enumerated() {
+            guard let pad = layout.pad(forSlot: PadLayout.keyOffset + index + 1) else { continue }
+            updateKeyPad(key, at: pad)
+        }
+    }
+
+    private func updateKeyPad(_ key: KeyPad, at pad: UInt8) {
+        send(rgbCommand + [3, pad] + key.color(pressed: heldPads[key.note] != nil) + [0xF7])
     }
 
     private func updateStemPads(note: UInt8? = nil) {

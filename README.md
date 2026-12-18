@@ -1,53 +1,79 @@
 # Launchpad Cue Bridge
 
-Shows and triggers rekordbox Hot Cue slots on a Launchpad Mini MK3. Each
-deck gets a 4×4 block at the top of the grid.
+[Русский](#русский) · [English](#english)
 
-```text
-Deck 1    Deck 2
-A B C D   A B C D
-E F G H   E F G H
-I J K L   I J K L
-M N O P   M N O P
-V I D +   V I D +   Stems / semitone up
-V I D −   V I D −   Stem FX / semitone down
+## Русский
+
+Приложение для строки меню macOS, которое превращает Novation Launchpad Mini
+MK3 в панель управления двумя деками rekordbox. С Launchpad можно ставить,
+вызывать и удалять Hot Cue, переключать стемы и менять тональность. Подсветка
+обновляется при загрузке трека и изменении состояния в rekordbox.
+
+### Что понадобится
+
+- Mac с Xcode или Command Line Tools для сборки.
+- Novation Launchpad Mini MK3 по USB.
+- rekordbox 7 в режиме **Performance** с доступом к **MIDI Learn**. Проверено
+  на rekordbox 7.3.0 с подключённым DDJ‑FLX4 в качестве Hardware Unlock.
+  [Список устройств Hardware Unlock](https://rekordbox.com/en/support/faq/v7/#faq-q700001)
+
+### Сборка и подключение
+
+Из каталога проекта запусти сборку и открой приложение.
+
+```sh
+zsh build.sh
+open "build/Launchpad Cue Bridge.app"
 ```
 
-Press a bright pad to trigger its cue or a dim pad to set a cue at the
-current playhead position. To delete a cue, hold the red round button at
-the bottom of the right-hand column, then press the cue pad.
+1. Подключи Launchpad и DDJ‑FLX4, если используешь его для Hardware Unlock.
+   После запуска приложения в строке меню появится **CUE**. Мост сам
+   переведёт Launchpad в **Programmer Mode**.
+2. В rekordbox открой **Performance → MIDI**. В списке **Connected
+   device** выбери **Launchpad Cue Bridge**.
+3. Нажми **IMPORT** и выбери MIDI-профиль из корня проекта.
+   [Launchpad Cue Bridge.midi.csv](Launchpad%20Cue%20Bridge.midi.csv)
+4. Загрузи по треку в деки 1 и 2. Чтобы использовать стемы, включи
+   **Preferences → Extensions → STEMS → Enable the STEMS Function** и
+   выбери режим **3 Stems (VOCAL, INST, DRUMS)**.
+   [Документация rekordbox по STEMS](https://rekordbox.com/en/support/faq/stems-7/)
 
-The fifth row toggles Vocal (green), Inst (red) and Drums (blue) on each
-deck. The sixth row selects which stems receive effects. rekordbox applies
-that selection globally, so the two FX groups mirror one another. Enabled
-controls are solid, disabled controls blink, and controls awaiting their
-first MIDI status stay dim.
+### Раскладка по умолчанию
 
-The rightmost cells of each block in rows five and six shift the deck's key
-up (+, amber) or down (−, purple) by one semitone per press.
+```text
+Дека 1       Дека 2
+A B C D      A B C D
+E F G H      E F G H
+I J K L      I J K L
+M N O P      M N O P
+V I D +      V I D +     Стемы / тональность +1
+V I D −      V I D −     Stem FX / тональность −1
+· · · ·      · · · ·
+· · · ·      · · · ·
+```
 
-Open **CUE → Настроить раскладку…** to edit the 8×8 grid. Click a labeled
-pad, then an empty cell to move it or another labeled pad to swap them.
-**Применить** updates the Launchpad immediately and saves the layout for the
-next launch. On upgrade, new controls are added in free cells without
-moving existing assignments.
+| Пэды | Действие |
+| --- | --- |
+| **A–P** | Яркий пэд вызывает Hot Cue. Тусклый ставит точку в текущей позиции трека. |
+| **Красная круглая кнопка внизу правого края + A–P** | Удерживай красную кнопку и нажми пэд, чтобы удалить его Hot Cue. |
+| **V / I / D, ряд 5** | Управляют вокалом (зелёный), инструментами (красный) и ударными (синий) своей деки в режиме **Mute** или **Solo**, выбранном в rekordbox. |
+| **V / I / D, ряд 6** | Выбирают, на какие стемы подаются эффекты. Эта настройка общая в rekordbox, поэтому обе группы FX показывают одно и то же состояние. |
+| **+ / −** | Меняют тональность своей деки на один полутон. Янтарный повышает, фиолетовый понижает. |
 
-**CUE → Насыщенные цвета** boosts occupied pads by default while retaining
-the cue's hue. Turn it off to send the original rekordbox RGB values.
+Включённые пэды стемов и Stem FX горят постоянно, выключенные мигают.
+Пока состояние ещё не пришло от rekordbox, пэд приглушён.
 
-1. Build with `zsh build.sh` and open `build/Launchpad Cue Bridge.app`.
-2. With the DDJ-FLX4 connected, open rekordbox in Performance mode. Open
-   **MIDI**, select **Launchpad Cue Bridge**, and import the included
-   `Launchpad Cue Bridge.midi.csv` into that virtual device.
-3. Load a track in each deck. If a track was already loaded when the bridge
-   started, reload it to refresh the cue state. The **CUE** menu shows the
-   connection and the number of active slots.
+### Своя раскладка
 
-For RGB colors, set up the read-only library helper and give **Launchpad Cue
-Bridge** macOS Accessibility access from the **CUE** menu. The helper uses
-the track and cue times shown in Performance mode to find the corresponding
-entries in the local rekordbox library. An active cue is shown in white
-while its color is unavailable.
+Открой **CUE → Настроить раскладку…**. Нажми назначенный пэд, затем выбери
+другую клетку. Если она занята, назначения поменяются местами.
+**Применить** сразу обновляет Launchpad и сохраняет раскладку.
+**Сбросить** возвращает стандартную раскладку после применения.
+
+### Цвета Hot Cue из rekordbox
+
+Установи uv, затем создай окружение и добавь зависимость для чтения цветов.
+[Установка uv](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```sh
 support="$HOME/Library/Application Support/Launchpad Cue Bridge"
@@ -55,5 +81,130 @@ uv venv --python 3.13 --allow-existing "$support/venv"
 uv pip install --python "$support/venv/bin/python" pyrekordbox==0.5.0
 ```
 
-The bridge sets the Launchpad to Programmer Mode. Quit from the CUE menu to
-clear the assigned pads. To return to the Launchpad's normal mode, reconnect it.
+В меню **CUE** нажми **Enable Accessibility…** и разреши доступ для
+**Launchpad Cue Bridge** в **Системные настройки → Конфиденциальность
+и безопасность → Универсальный доступ**. Мост считывает названия треков
+и времена точек в деках, чтобы сопоставить их с цветами в локальной
+библиотеке rekordbox. Библиотека открывается только для чтения.
+[Настройка разрешения в macOS](https://support.apple.com/guide/mac-help/mh43185/mac)
+
+Если цвет пока недоступен, занятый Hot Cue светится белым. Включённый по
+умолчанию пункт **CUE → Насыщенные цвета** усиливает подсветку, сохраняя
+оттенок. Выключи его, чтобы передавать исходные RGB-значения.
+
+### Если что-то не работает
+
+- **Кнопки MIDI нет.** Проверь режим **Performance** и доступ к MIDI Learn.
+  В связке с Hardware Unlock Mac должен видеть DDJ‑FLX4 по USB.
+- **В MIDI нет порта моста.** Запусти **Launchpad Cue Bridge**, затем открой
+  окно MIDI заново. Если трек уже был загружен, перезагрузи его в деке,
+  чтобы обновить состояние пэдов.
+- **Занятые Hot Cue белые.** Проверь Python-окружение и доступ
+  **«Универсальный доступ»**. После пересборки macOS может попросить
+  подтвердить разрешение снова.
+- **Нужно выйти из Programmer Mode.** Выбери **CUE → Quit Launchpad Cue
+  Bridge** и переподключи Launchpad по USB.
+
+---
+
+## English
+
+A macOS menu bar app that turns a Novation Launchpad Mini MK3 into a
+two-deck controller for rekordbox. Use the Launchpad to set, trigger and
+delete Hot Cues, toggle stems and shift the key. Pad lights follow track
+loads and state changes in rekordbox.
+
+### Requirements
+
+- A Mac with Xcode or Command Line Tools for the build.
+- A Novation Launchpad Mini MK3 connected over USB.
+- rekordbox 7 in **Performance** mode with **MIDI Learn** available.
+  Tested with rekordbox 7.3.0 and a connected DDJ‑FLX4 for Hardware Unlock.
+  [Hardware Unlock devices](https://rekordbox.com/en/support/faq/v7/#faq-q700001)
+
+### Build and connect
+
+Build and open the app from the project directory.
+
+```sh
+zsh build.sh
+open "build/Launchpad Cue Bridge.app"
+```
+
+1. Connect the Launchpad and the DDJ‑FLX4 if you use it for Hardware Unlock.
+   Launching the app adds **CUE** to the menu bar. The bridge puts the
+   Launchpad in **Programmer Mode** automatically.
+2. In rekordbox, open **Performance → MIDI**. Select **Launchpad Cue Bridge**
+   under **Connected device**.
+3. Click **IMPORT** and select the MIDI profile from the project root.
+   [Launchpad Cue Bridge.midi.csv](Launchpad%20Cue%20Bridge.midi.csv)
+4. Load a track into each of decks 1 and 2. To use stems, turn on
+   **Preferences → Extensions → STEMS → Enable the STEMS Function** and
+   select **3 Stems (VOCAL, INST, DRUMS)**.
+   [rekordbox STEMS documentation](https://rekordbox.com/en/support/faq/stems-7/)
+
+### Default layout
+
+```text
+Deck 1       Deck 2
+A B C D      A B C D
+E F G H      E F G H
+I J K L      I J K L
+M N O P      M N O P
+V I D +      V I D +     Stems / semitone up
+V I D −      V I D −     Stem FX / semitone down
+· · · ·      · · · ·
+· · · ·      · · · ·
+```
+
+| Pads | Action |
+| --- | --- |
+| **A–P** | A bright pad triggers a Hot Cue. A dim pad sets one at the current playhead position. |
+| **Red round button at the bottom of the right edge + A–P** | Hold the red button and press a cue pad to delete that Hot Cue. |
+| **V / I / D, row 5** | Control Vocal (green), Inst (red) and Drums (blue) on that deck, using the **Mute** or **Solo** setting in rekordbox. |
+| **V / I / D, row 6** | Select which stems receive effects. rekordbox applies this selection globally, so both FX groups show the same state. |
+| **+ / −** | Shift that deck's key by one semitone. Amber shifts up and purple shifts down. |
+
+Enabled stem and Stem FX pads are solid. Disabled pads blink. A pad stays
+dim until the bridge receives its first state from rekordbox.
+
+### Customize the layout
+
+Open **CUE → Настроить раскладку…** (Edit layout). Click an assigned pad,
+then choose its new cell. If that cell is occupied, the assignments swap.
+**Применить** (Apply) updates the Launchpad immediately and saves the layout.
+**Сбросить** (Reset) restores the default layout when applied.
+
+### Hot Cue colors from rekordbox
+
+Install uv, then create the Python environment and add the library reader.
+[Install uv](https://docs.astral.sh/uv/getting-started/installation/)
+
+```sh
+support="$HOME/Library/Application Support/Launchpad Cue Bridge"
+uv venv --python 3.13 --allow-existing "$support/venv"
+uv pip install --python "$support/venv/bin/python" pyrekordbox==0.5.0
+```
+
+In the **CUE** menu, select **Enable Accessibility…**, then allow
+**Launchpad Cue Bridge** in **System Settings → Privacy & Security →
+Accessibility**. The bridge reads track titles and cue times from the
+decks to match colors in the local rekordbox library. It opens the library
+read-only. [Apple's Accessibility permission guide](https://support.apple.com/guide/mac-help/mh43185/mac)
+
+An occupied cue lights up white while its color is unavailable.
+**CUE → Насыщенные цвета** (Boost colors) is on by default and makes pads
+more vivid while preserving the hue. Turn it off to use the original RGB
+values.
+
+### Troubleshooting
+
+- **The MIDI button is missing.** Check **Performance** mode and MIDI Learn
+  access. If you use Hardware Unlock, make sure the Mac sees the DDJ‑FLX4 over USB.
+- **The bridge is missing from the MIDI device list.** Start **Launchpad Cue
+  Bridge** and reopen the MIDI window. If a track was already loaded, reload
+  it in its deck to refresh the pad state.
+- **Occupied Hot Cues are white.** Check the Python environment and
+  **Accessibility** permission. macOS may ask you to grant it again after a rebuild.
+- **To leave Programmer Mode**, select **CUE → Quit Launchpad Cue Bridge**,
+  then reconnect the Launchpad over USB.

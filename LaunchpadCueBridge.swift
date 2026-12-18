@@ -1,10 +1,12 @@
 import AppKit
+import ApplicationServices
 import CoreMIDI
 
 private let bridgeName = "Launchpad Cue Bridge"
-private let deckRows: [UInt8] = [81, 71]
-private let slotColors: [UInt8] = [5, 37, 21, 53, 13, 9, 45, 49]
+private let deckRows: [[UInt8]] = [[81, 71], [61, 51]]
+private let notesByDeck = deckRows.map { rows in rows.flatMap { row in (0..<8).map { row + UInt8($0) } } }
 private let programmerModeCommand: [UInt8] = [0xF0, 0, 0x20, 0x29, 2, 0x0D, 0x0E]
+private let rgbCommand: [UInt8] = [0xF0, 0, 0x20, 0x29, 2, 0x0D, 3]
 
 private func endpointName(_ endpoint: MIDIEndpointRef) -> String {
     var name: Unmanaged<CFString>?
@@ -12,19 +14,53 @@ private func endpointName(_ endpoint: MIDIEndpointRef) -> String {
     return name?.takeRetainedValue() as String? ?? ""
 }
 
+private func noteMessages(_ packets: UnsafePointer<MIDIPacketList>) -> [UInt32] {
+    var messages: [UInt32] = []
+    var packet = UnsafeMutablePointer(mutating: packets).pointer(to: \.packet)!
+    for _ in 0..<packets.pointee.numPackets {
+        let bytes = packet.pointee
+        withUnsafeBytes(of: bytes.data) { buffer in
+            var index = 0
+            while index + 2 < Int(bytes.length) {
+                let status = buffer[index]
+                if status == 0x90 || status == 0x80,
+                   buffer[index + 1] < 0x80, buffer[index + 2] < 0x80 {
+                    let word = UInt32(status) << 16 | UInt32(buffer[index + 1]) << 8 | UInt32(buffer[index + 2])
+                    messages.append(word)
+                    index += 3
+                } else {
+                    index += 1
+                }
+            }
+        }
+        packet = MIDIPacketNext(packet)
+    }
+    return messages
+}
+
 private final class CueBridge: NSObject, NSApplicationDelegate {
     private let verbose = CommandLine.arguments.contains("--verbose")
-    private let notes = deckRows.flatMap { row in (0..<8).map { row + UInt8($0) } }
-    private var activeNotes = Set<UInt8>()
+    private let notes = notesByDeck.flatMap { $0 }
+    private var midiActiveNotes = Set<UInt8>()
     private var knownNotes = Set<UInt8>()
+    private var heldPads = Set<UInt8>()
+    private var cueColors = [UInt8: UInt32]()
+    private var verifiedPads = [UInt8: Bool]()
+    private var colorReader: RekordboxColors?
     private var client = MIDIClientRef()
     private var output = MIDIPortRef()
+    private var input = MIDIPortRef()
     private var virtualSource = MIDIEndpointRef()
     private var virtualDestination = MIDIEndpointRef()
     private var launchpad = MIDIEndpointRef()
+    private var launchpadSource = MIDIEndpointRef()
     private var statusItem: NSStatusItem!
     private let connectionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let cueItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let colorItem = NSMenuItem(title: "Reading rekordbox cue colors", action: nil, keyEquivalent: "")
+    private let accessibilityItem = NSMenuItem(
+        title: "Enable Accessibility…", action: #selector(enableAccessibility), keyEquivalent: ""
+    )
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -32,6 +68,10 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(connectionItem)
         menu.addItem(cueItem)
+        menu.addItem(colorItem)
+        accessibilityItem.target = self
+        accessibilityItem.isHidden = AXIsProcessTrusted()
+        menu.addItem(accessibilityItem)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Launchpad Cue Bridge", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
@@ -45,28 +85,14 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { self?.findLaunchpad() }
         }) == noErr,
         MIDIOutputPortCreate(client, "Launchpad LEDs" as CFString, &output) == noErr,
+        MIDIInputPortCreateWithBlock(client, "Launchpad pads" as CFString, &input, { [weak self] packets, _ in
+            let messages = noteMessages(packets)
+            guard !messages.isEmpty else { return }
+            DispatchQueue.main.async { [weak self] in self?.forwardPads(messages) }
+        }) == noErr,
         MIDISourceCreate(client, name, &virtualSource) == noErr,
         MIDIDestinationCreateWithBlock(client, name, &virtualDestination, { [weak self] packets, _ in
-            var messages: [UInt32] = []
-            var packet = UnsafeMutablePointer(mutating: packets).pointer(to: \.packet)!
-            for _ in 0..<packets.pointee.numPackets {
-                let bytes = packet.pointee
-                withUnsafeBytes(of: bytes.data) { buffer in
-                    var index = 0
-                    while index + 2 < Int(bytes.length) {
-                        let status = buffer[index]
-                        if status == 0x90 || status == 0x80,
-                           buffer[index + 1] < 0x80, buffer[index + 2] < 0x80 {
-                            let word = UInt32(status) << 16 | UInt32(buffer[index + 1]) << 8 | UInt32(buffer[index + 2])
-                            messages.append(word)
-                            index += 3
-                        } else {
-                            index += 1
-                        }
-                    }
-                }
-                packet = MIDIPacketNext(packet)
-            }
+            let messages = noteMessages(packets)
             guard !messages.isEmpty else { return }
             DispatchQueue.main.async { [weak self] in self?.receive(messages) }
         }) == noErr else {
@@ -77,9 +103,21 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
 
         log("Virtual MIDI port ready: \(bridgeName)")
         findLaunchpad()
+        let reader = RekordboxColors { [weak self] colors, status in self?.applyColors(colors, status: status) }
+        colorReader = reader
+        reader.start()
+        if CommandLine.arguments.contains("--request-accessibility") && !AXIsProcessTrusted() {
+            enableAccessibility()
+        }
+    }
+
+    @objc private func enableAccessibility() {
+        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        releaseHeldPads()
         for note in notes {
             send([0x90, note, 0])
         }
@@ -90,12 +128,17 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
 
     private func findLaunchpad() {
         let endpoints = (0..<MIDIGetNumberOfDestinations()).map(MIDIGetDestination)
-        let device = endpoints.first { endpoint in
-            var offline: Int32 = 0
-            MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyOffline, &offline)
-            let name = endpointName(endpoint)
-            return offline == 0 && name.contains("Launchpad Mini MK3") && name.hasSuffix("LPMiniMK3 MIDI In")
-        } ?? 0
+        let sources = (0..<MIDIGetNumberOfSources()).map(MIDIGetSource)
+        let source = sources.first { isLaunchpadEndpoint($0, suffix: "LPMiniMK3 MIDI Out") } ?? 0
+        if source != launchpadSource {
+            if launchpadSource != 0 { MIDIPortDisconnectSource(input, launchpadSource) }
+            releaseHeldPads()
+            launchpadSource = 0
+            if source != 0, MIDIPortConnectSource(input, source, nil) == noErr {
+                launchpadSource = source
+            }
+        }
+        let device = endpoints.first { isLaunchpadEndpoint($0, suffix: "LPMiniMK3 MIDI In") } ?? 0
         guard device != launchpad else { return }
         launchpad = device
         if device != 0 {
@@ -108,6 +151,36 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
         refreshMenu()
     }
 
+    private func isLaunchpadEndpoint(_ endpoint: MIDIEndpointRef, suffix: String) -> Bool {
+        var offline: Int32 = 0
+        MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyOffline, &offline)
+        let name = endpointName(endpoint)
+        return offline == 0 && name.contains("Launchpad Mini MK3") && name.hasSuffix(suffix)
+    }
+
+    private func forwardPads(_ messages: [UInt32]) {
+        for message in messages {
+            let note = UInt8(truncatingIfNeeded: message >> 8)
+            guard notes.contains(note) else { continue }
+            let status = UInt8(message >> 16)
+            let velocity = UInt8(truncatingIfNeeded: message)
+            if status == 0x90 && velocity > 0 {
+                guard isActive(note), heldPads.insert(note).inserted else { continue }
+            } else {
+                guard heldPads.remove(note) != nil else { continue }
+            }
+            withPacket([status, note, velocity]) { MIDIReceived(virtualSource, $0) }
+            log("Launchpad to rekordbox: pad \(note), status \(status), velocity \(velocity)")
+        }
+    }
+
+    private func releaseHeldPads() {
+        for note in heldPads {
+            withPacket([0x80, note, 0]) { MIDIReceived(virtualSource, $0) }
+        }
+        heldPads.removeAll()
+    }
+
     private func receive(_ messages: [UInt32]) {
         for message in messages {
             let status = UInt8(message >> 16)
@@ -117,44 +190,87 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
             let isActive = status == 0x90 && value > 0
             knownNotes.insert(note)
             if isActive {
-                activeNotes.insert(note)
+                midiActiveNotes.insert(note)
             } else {
-                activeNotes.remove(note)
+                midiActiveNotes.remove(note)
             }
             updatePad(note)
-            let deck = note >= deckRows[0] ? 1 : 2
-            let slot = note - deckRows[deck - 1] + 1
-            log("Deck \(deck), Hot Cue \(slot): \(isActive ? "on" : "off") (MIDI value \(value))")
+            if let index = notes.firstIndex(of: note) {
+                log("Deck \(index / 16 + 1), Hot Cue \(index % 16 + 1): \(isActive ? "on" : "off") (MIDI value \(value))")
+            }
         }
         refreshMenu()
     }
 
     private func updatePad(_ note: UInt8) {
-        guard let index = notes.firstIndex(of: note) else { return }
-        let color = activeNotes.contains(note) ? slotColors[index % slotColors.count] : 0
-        send([0x90, note, color])
+        guard isActive(note) else {
+            send([0x90, note, 0])
+            return
+        }
+        let color = cueColors[note] ?? 0xFFFFFF
+        let rgb = [16, 8, 0].map { UInt8(truncatingIfNeeded: color >> $0) >> 1 }
+        send(rgbCommand + [3, note] + rgb + [0xF7])
+    }
+
+    private func isActive(_ note: UInt8) -> Bool {
+        if let verified = verifiedPads[note] { return verified }
+        // rekordbox can report 127 for unassigned I–P when initializing the MIDI map.
+        // Require independent confirmation before allowing a press to affect those slots.
+        guard let index = notes.firstIndex(of: note), index % 16 < 8 else { return false }
+        return midiActiveNotes.contains(note)
+    }
+
+    private func applyColors(_ decks: [DeckFeedback], status: String) {
+        if colorItem.title != status { log(status) }
+        colorItem.title = status
+        accessibilityItem.isHidden = AXIsProcessTrusted()
+        let previousActive = Set(notes.filter(isActive))
+        let previousColors = cueColors
+        cueColors.removeAll(keepingCapacity: true)
+        verifiedPads.removeAll(keepingCapacity: true)
+        for (notes, deck) in zip(notesByDeck, decks) {
+            for (slot, color) in deck.colors where notes.indices.contains(slot) {
+                cueColors[notes[slot]] = color
+            }
+            for (slot, occupied) in deck.occupied where notes.indices.contains(slot) {
+                verifiedPads[notes[slot]] = occupied
+            }
+        }
+        for note in notes where previousActive.contains(note) != isActive(note)
+            || (isActive(note) && previousColors[note] != cueColors[note]) {
+            updatePad(note)
+            if isActive(note) {
+                let value = cueColors[note].map { String(format: "#%06X", $0) } ?? "white (color unavailable)"
+                log("Pad \(note): rekordbox color \(value)")
+            }
+        }
+        refreshMenu()
     }
 
     private func send(_ bytes: [UInt8]) {
         guard launchpad != 0 else { return }
+        withPacket(bytes) { MIDISend(output, launchpad, $0) }
+    }
+
+    private func withPacket(_ bytes: [UInt8], deliver: (UnsafePointer<MIDIPacketList>) -> OSStatus) {
         var packets = MIDIPacketList()
         let status = withUnsafeMutablePointer(to: &packets) { list in
             let first = MIDIPacketListInit(list)
             _ = MIDIPacketListAdd(list, MemoryLayout<MIDIPacketList>.size, first, 0, bytes.count, bytes)
-            return MIDISend(output, launchpad, list)
+            return deliver(list)
         }
         if status != noErr {
-            log("Could not send to Launchpad: \(status)")
+            log("Could not send MIDI: \(status)")
         }
     }
 
     private func refreshMenu() {
         connectionItem.title = launchpad == 0 ? "Waiting for Launchpad Mini MK3" : "Launchpad Mini MK3 connected"
-        if knownNotes.isEmpty {
+        if knownNotes.isEmpty && verifiedPads.isEmpty {
             cueItem.title = "Waiting for rekordbox cue data"
         } else {
-            let first = activeNotes.filter { $0 >= deckRows[0] }.count
-            cueItem.title = "Hot Cues  ·  Deck 1: \(first)  ·  Deck 2: \(activeNotes.count - first)"
+            let counts = notesByDeck.map { $0.filter(isActive).count }
+            cueItem.title = "Hot Cues  ·  Deck 1: \(counts[0])  ·  Deck 2: \(counts[1])"
         }
     }
 
@@ -165,8 +281,14 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     }
 }
 
-let app = NSApplication.shared
-private let bridge = CueBridge()
-app.setActivationPolicy(.accessory)
-app.delegate = bridge
-app.run()
+@main
+private struct LaunchpadCueBridgeApp {
+    static func main() {
+        signal(SIGPIPE, SIG_IGN)
+        let app = NSApplication.shared
+        let bridge = CueBridge()
+        app.setActivationPolicy(.accessory)
+        app.delegate = bridge
+        withExtendedLifetime(bridge) { app.run() }
+    }
+}

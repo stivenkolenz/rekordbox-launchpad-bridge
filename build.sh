@@ -6,7 +6,7 @@ app_dir="$project_dir/build/Launchpad Cue Bridge.app"
 mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Resources"
 
 xcrun swiftc -O -framework AppKit -framework CoreMIDI \
-    "$project_dir/LaunchpadCueBridge.swift" \
+    "$project_dir/LaunchpadCueBridge.swift" "$project_dir/RekordboxColors.swift" \
     -o "$app_dir/Contents/MacOS/LaunchpadCueBridge"
 
 cat > "$app_dir/Contents/Info.plist" <<'PLIST'
@@ -23,11 +23,11 @@ cat > "$app_dir/Contents/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>2</string>
     <key>LSUIElement</key>
     <true/>
 </dict>
 </plist>
 PLIST
-cp "$project_dir/Launchpad Cue Bridge.midi.csv" "$app_dir/Contents/Resources/"
+cp "$project_dir/Launchpad Cue Bridge.midi.csv" "$project_dir/read-cue-colors.py" "$app_dir/Contents/Resources/"
 /usr/bin/codesign --force --sign - "$app_dir"

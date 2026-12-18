@@ -1,8 +1,9 @@
 # Launchpad Cue Bridge
 
-Shows filled Hot Cue slots from rekordbox on a Launchpad Mini MK3. The first
-row shows deck 1, the second shows deck 2, and each row is ordered A–H.
-The eight slot colors are fixed. The Launchpad is used as a display.
+Shows and triggers rekordbox Hot Cue slots on a Launchpad Mini MK3. The top
+two rows are deck 1 (A–H and I–P). The next two rows are deck 2 (A–H and I–P).
+Press a lit pad to trigger its cue. Unlit pads are ignored to avoid creating
+cues by accident.
 
 1. Build with `zsh build.sh` and open `build/Launchpad Cue Bridge.app`.
 2. With the DDJ-FLX4 connected, open rekordbox in Performance mode. Open
@@ -12,5 +13,17 @@ The eight slot colors are fixed. The Launchpad is used as a display.
    started, reload it to refresh the cue state. The **CUE** menu shows the
    connection and the number of active slots.
 
+For RGB colors, set up the read-only library helper and give **Launchpad Cue
+Bridge** macOS Accessibility access from the **CUE** menu. The helper uses
+the track and cue times shown in Performance mode to find the corresponding
+entries in the local rekordbox library. An active cue is shown in white
+while its color is unavailable.
+
+```sh
+support="$HOME/Library/Application Support/Launchpad Cue Bridge"
+uv venv --python 3.13 --allow-existing "$support/venv"
+uv pip install --python "$support/venv/bin/python" pyrekordbox==0.5.0
+```
+
 The bridge sets the Launchpad to Programmer Mode. Quit from the CUE menu to
-clear the two rows. To return to the Launchpad's normal mode, reconnect it.
+clear the four rows. To return to the Launchpad's normal mode, reconnect it.

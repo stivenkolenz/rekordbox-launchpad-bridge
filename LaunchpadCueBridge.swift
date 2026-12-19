@@ -6,9 +6,7 @@ private let bridgeName = "Launchpad Cue Bridge"
 private let deckRows: [[UInt8]] = [[81, 71], [61, 51]]
 private let notesByDeck = deckRows.map { rows in rows.flatMap { row in (0..<8).map { row + UInt8($0) } } }
 private let notesBySlot = notesByDeck.flatMap { $0 } + StemPad.all.map(\.note) + KeyPad.all.map(\.note)
-private let layoutDefaultsKey = "LaunchpadPadLayout"
 private let colorBoostDefaultsKey = "LaunchpadColorBoost"
-private let deleteButton: UInt8 = 19
 private let programmerModeCommand: [UInt8] = [0xF0, 0, 0x20, 0x29, 2, 0x0D, 0x0E]
 private let rgbCommand: [UInt8] = [0xF0, 0, 0x20, 0x29, 2, 0x0D, 3]
 
@@ -35,9 +33,11 @@ private func channelMessages(_ packets: UnsafePointer<MIDIPacketList>) -> [UInt3
         let bytes = packet.pointee
         withUnsafeBytes(of: bytes.data) { buffer in
             var index = 0
-            while index + 2 < Int(bytes.length) {
+            let count = min(Int(bytes.length), buffer.count)
+            while index + 2 < count {
                 let status = buffer[index]
-                if status == 0x90 || status == 0x80 || status == 0xB0,
+                let kind = status & 0xF0
+                if kind == 0x90 || kind == 0x80 || kind == 0xB0,
                    buffer[index + 1] < 0x80, buffer[index + 2] < 0x80 {
                     let word = UInt32(status) << 16 | UInt32(buffer[index + 1]) << 8 | UInt32(buffer[index + 2])
                     messages.append(word)
@@ -55,13 +55,16 @@ private func channelMessages(_ packets: UnsafePointer<MIDIPacketList>) -> [UInt3
 private final class CueBridge: NSObject, NSApplicationDelegate {
     private let verbose = CommandLine.arguments.contains("--verbose")
     private let notes = notesByDeck.flatMap { $0 }
-    private var layout = PadLayout(cells: UserDefaults.standard.array(forKey: layoutDefaultsKey) as? [Int] ?? []) ?? .standard
+    private var layout = PadLayout.load(.standard)
+    private let catalog = RekordboxPadAction.load()
     private var colorBoost = UserDefaults.standard.object(forKey: colorBoostDefaultsKey) as? Bool ?? true
     private var editor: PadLayoutEditor?
     private var midiActiveNotes = Set<UInt8>()
     private var knownNotes = Set<UInt8>()
-    private var heldPads = [UInt8: (pad: UInt8, channel: UInt8)]()
-    private var deleteHeld = false
+    private var downPads = Set<UInt8>()
+    private var heldOutputs = [UInt8: PadMIDI]()
+    private var deleteModifiers = Set<UInt8>()
+    private var controlFeedback = [PadMIDI: Bool]()
     private var stemState = [UInt8: Bool]()
     private var cueColors = [UInt8: UInt32]()
     private var verifiedPads = [UInt8: Bool]()
@@ -76,6 +79,7 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private let connectionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let cueItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let layerItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let colorItem = NSMenuItem(title: "Reading rekordbox cue colors", action: nil, keyEquivalent: "")
     private let accessibilityItem = NSMenuItem(
         title: "Enable Accessibility…", action: #selector(enableAccessibility), keyEquivalent: ""
@@ -88,6 +92,8 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
         menu.addItem(connectionItem)
         menu.addItem(cueItem)
         menu.addItem(colorItem)
+        menu.addItem(layerItem)
+        refreshLayerMenu()
         let editLayout = menu.addItem(
             withTitle: "Настроить раскладку…", action: #selector(showLayoutEditor), keyEquivalent: ""
         )
@@ -151,7 +157,7 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
 
     @objc private func showLayoutEditor() {
         if editor == nil {
-            editor = PadLayoutEditor(layout: layout) { [weak self] in self?.applyLayout($0) }
+            editor = PadLayoutEditor(layout: layout, catalog: catalog) { [weak self] in self?.applyLayout($0) }
         }
         editor?.show(layout: layout)
     }
@@ -169,22 +175,48 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     private func applyLayout(_ updated: PadLayout) {
         guard layout != updated else { return }
         releaseHeldPads()
-        let assigned = Set(updated.assignedPads)
-        for pad in layout.assignedPads where !assigned.contains(pad) {
-            send([0x90, pad, 0])
-        }
         layout = updated
-        UserDefaults.standard.set(updated.cells, forKey: layoutDefaultsKey)
+        layout.save(.standard)
         redrawPads()
-        log("Applied Launchpad pad layout")
+        refreshLayerMenu()
+        log("Active Launchpad layer: \(layout.activeLayer.name)")
+    }
+
+    private func switchLayer(to id: UUID) {
+        guard layout.layers.contains(where: { $0.id == id }) else { return }
+        var updated = layout
+        updated.activeID = id
+        let previous = layout.activeID
+        applyLayout(updated)
+        editor?.activeLayerChanged(from: previous, to: id)
+    }
+
+    private func stepLayer(_ direction: Int) {
+        guard let index = layout.layers.firstIndex(where: { $0.id == layout.activeID }) else { return }
+        let count = layout.layers.count
+        switchLayer(to: layout.layers[(index + direction + count) % count].id)
+    }
+
+    @objc private func selectLayer(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        switchLayer(to: id)
+    }
+
+    private func refreshLayerMenu() {
+        let menu = NSMenu()
+        for layer in layout.layers {
+            let item = menu.addItem(withTitle: layer.name, action: #selector(selectLayer(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = layer.id
+            item.state = layer.id == layout.activeID ? .on : .off
+        }
+        layerItem.title = "Слой · \(layout.activeLayer.name)"
+        layerItem.submenu = menu
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         releaseHeldPads()
-        send([0xB0, deleteButton, 0])
-        for pad in layout.assignedPads {
-            send([0x90, pad, 0])
-        }
+        clearLights(PadLayout.allPads)
         if client != 0 {
             MIDIClientDispose(client)
         }
@@ -197,8 +229,8 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
         if source != launchpadSource {
             if launchpadSource != 0 { MIDIPortDisconnectSource(input, launchpadSource) }
             releaseHeldPads()
-            deleteHeld = false
-            updateDeleteButton()
+            downPads.removeAll()
+            redrawPads()
             launchpadSource = 0
             if source != 0, MIDIPortConnectSource(input, source, nil) == noErr {
                 launchpadSource = source
@@ -209,7 +241,6 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
         launchpad = device
         if device != 0 {
             send(programmerModeCommand + [1, 0xF7])
-            updateDeleteButton()
             redrawPads()
         }
         log(device == 0 ? "Launchpad disconnected" : "Launchpad connected in Programmer Mode")
@@ -228,52 +259,78 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
             let pad = UInt8(truncatingIfNeeded: message >> 8)
             let status = UInt8(message >> 16)
             let velocity = UInt8(truncatingIfNeeded: message)
-            if status == 0xB0 {
-                if pad == deleteButton {
-                    deleteHeld = velocity > 0
-                    updateDeleteButton()
-                    log("Launchpad delete modifier: \(deleteHeld ? "on" : "off")")
+            guard status & 0x0F == 0, PadLayout.allPads.contains(pad),
+                  (status == 0xB0) == !PadLayout.gridNotes.contains(pad) else { continue }
+            if status == 0x80 || velocity == 0 {
+                downPads.remove(pad)
+                if deleteModifiers.remove(pad) != nil { updateControlLights() }
+                if let command = heldOutputs.removeValue(forKey: pad) {
+                    if !heldOutputs.values.contains(command) { sendToRekordbox(command.message(velocity: 0)) }
+                    updateKeyPads()
+                    updateControlLights()
                 }
                 continue
             }
-            guard let slot = layout.slot(forPad: pad) else { continue }
-            let isCue = slot <= PadLayout.cueCount
-            let note = notesBySlot[slot - 1]
-            let channel: UInt8
-            if status == 0x90 && velocity > 0 {
-                guard heldPads[note] == nil, !deleteHeld || isCue else { continue }
-                channel = deleteHeld ? 1 : 0
-                heldPads[note] = (pad, channel)
-            } else {
-                guard let press = heldPads[note], press.pad == pad else { continue }
-                heldPads.removeValue(forKey: note)
-                channel = press.channel
+            guard downPads.insert(pad).inserted, let action = layout.activeLayer.bindings[pad] else { continue }
+            switch action {
+            case .previousLayer: stepLayer(-1)
+            case .nextLayer: stepLayer(1)
+            case let .layer(id): switchLayer(to: id)
+            case .deleteCue:
+                deleteModifiers.insert(pad)
+                updateControlLights()
+            case let .standard(slot):
+                guard (1...notesBySlot.count).contains(slot),
+                      deleteModifiers.isEmpty || slot <= PadLayout.cueCount else { continue }
+                let status: UInt8 = deleteModifiers.isEmpty ? 0x90 : 0x91
+                if let command = PadMIDI(status: status, number: notesBySlot[slot - 1]) {
+                    press(command, at: pad, velocity: velocity)
+                    if slot > PadLayout.keyOffset { updateKeyPads() }
+                }
+            case let .rekordbox(command), let .custom(command, _):
+                guard deleteModifiers.isEmpty else { continue }
+                press(command, at: pad, velocity: velocity)
+                updateControlLights()
             }
-            withPacket([status | channel, note, velocity]) { MIDIReceived(virtualSource, $0) }
-            if slot > PadLayout.keyOffset { updateKeyPad(KeyPad.all[slot - PadLayout.keyOffset - 1], at: pad) }
-            log("Launchpad to rekordbox: physical pad \(pad), \(PadLayout.label(forSlot: slot)), note \(note), status \(status | channel), velocity \(velocity)")
         }
     }
 
-    private func updateDeleteButton() {
-        send(rgbCommand + [3, deleteButton, deleteHeld ? 127 : 16, 0, 0, 0xF7])
+    private func press(_ command: PadMIDI, at pad: UInt8, velocity: UInt8) {
+        if !heldOutputs.values.contains(command) {
+            sendToRekordbox(command.message(velocity: velocity))
+        }
+        heldOutputs[pad] = command
+        log("Launchpad pad \(pad) → MIDI \(command.hex)")
+    }
+
+    private func sendToRekordbox(_ message: [UInt8]) {
+        guard virtualSource != 0 else { return }
+        withPacket(message) { MIDIReceived(virtualSource, $0) }
     }
 
     private func releaseHeldPads() {
-        for (note, press) in heldPads {
-            withPacket([0x80 | press.channel, note, 0]) { MIDIReceived(virtualSource, $0) }
+        for command in Set(heldOutputs.values) {
+            sendToRekordbox(command.message(velocity: 0))
         }
-        heldPads.removeAll()
-        updateKeyPads()
+        heldOutputs.removeAll()
+        deleteModifiers.removeAll()
     }
 
     private func receive(_ messages: [UInt32]) {
         for message in messages {
             let status = UInt8(message >> 16)
-            guard status == 0x90 || status == 0x80 else { continue }
             let note = UInt8(truncatingIfNeeded: message >> 8)
             let value = UInt8(truncatingIfNeeded: message)
-            let isActive = status == 0x90 && value > 0
+            let isActive = status & 0xF0 != 0x80 && value > 0
+            if status != 0x90 && status != 0x80 {
+                let onStatus = status & 0xF0 == 0x80 ? status + 0x10 : status
+                if let command = PadMIDI(status: onStatus, number: note),
+                   controlFeedback[command] != isActive {
+                    controlFeedback[command] = isActive
+                    updateControlLights(for: command)
+                }
+                continue
+            }
             if !notes.contains(note) {
                 guard StemPad.all.contains(where: { $0.note == note }),
                       stemState[note] != isActive else { continue }
@@ -297,14 +354,11 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     }
 
     private func updatePad(_ note: UInt8) {
-        guard let index = notes.firstIndex(of: note), let pad = layout.pad(forSlot: index + 1) else { return }
-        guard isActive(note) else {
-            send(rgbCommand + [3, pad, 4, 4, 4, 0xF7])
-            return
+        guard let index = notes.firstIndex(of: note) else { return }
+        let rgb = isActive(note) ? launchpadRGB(cueColors[note] ?? 0xFFFFFF, boosted: colorBoost) : [4, 4, 4]
+        for pad in layout.pads(for: .standard(index + 1)) {
+            send(rgbCommand + [3, pad] + rgb + [0xF7])
         }
-        let color = cueColors[note] ?? 0xFFFFFF
-        let rgb = launchpadRGB(color, boosted: colorBoost)
-        send(rgbCommand + [3, pad] + rgb + [0xF7])
     }
 
     private func isActive(_ note: UInt8) -> Bool {
@@ -313,29 +367,74 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     }
 
     private func redrawPads() {
+        let bindings = layout.activeLayer.bindings
+        clearLights(PadLayout.allPads.filter { bindings[$0] == nil })
         for note in notes { updatePad(note) }
         updateStemPads()
         updateKeyPads()
+        updateControlLights()
+    }
+
+    private func clearLights(_ pads: [UInt8]) {
+        guard !pads.isEmpty else { return }
+        send(rgbCommand + pads.flatMap { [0, $0, 0] } + [0xF7])
     }
 
     private func updateKeyPads() {
         for (index, key) in KeyPad.all.enumerated() {
-            guard let pad = layout.pad(forSlot: PadLayout.keyOffset + index + 1) else { continue }
-            updateKeyPad(key, at: pad)
+            let pressed = heldOutputs.values.contains { $0.status == 0x90 && $0.number == key.note }
+            for pad in layout.pads(for: .standard(PadLayout.keyOffset + index + 1)) {
+                send(rgbCommand + [3, pad] + key.color(pressed: pressed) + [0xF7])
+            }
         }
-    }
-
-    private func updateKeyPad(_ key: KeyPad, at pad: UInt8) {
-        send(rgbCommand + [3, pad] + key.color(pressed: heldPads[key.note] != nil) + [0xF7])
     }
 
     private func updateStemPads(note: UInt8? = nil) {
         var lighting = [UInt8]()
         for (index, stem) in StemPad.all.enumerated() where note == nil || stem.note == note {
-            guard let pad = layout.pad(forSlot: PadLayout.cueCount + index + 1) else { continue }
-            lighting += stem.lighting(at: pad, active: stemState[stem.note])
+            for pad in layout.pads(for: .standard(PadLayout.cueCount + index + 1)) {
+                lighting += stem.lighting(at: pad, active: stemState[stem.note])
+            }
         }
-        if !lighting.isEmpty { send(rgbCommand + lighting + [0xF7]) }
+        sendLighting(lighting)
+    }
+
+    private func updateControlLights(for command: PadMIDI? = nil) {
+        var lighting = [UInt8]()
+        for (pad, action) in layout.activeLayer.bindings {
+            let color: [UInt8]
+            switch action {
+            case .standard: continue
+            case let .rekordbox(output), let .custom(output, _):
+                guard command == nil || command == output else { continue }
+                color = controlFeedback[output] == true || heldOutputs.values.contains(output)
+                    ? [28, 76, 127] : [4, 13, 30]
+            case .deleteCue:
+                guard command == nil else { continue }
+                color = deleteModifiers.contains(pad) ? [127, 0, 0] : [16, 0, 0]
+            case .previousLayer, .nextLayer, .layer:
+                guard command == nil else { continue }
+                color = layout.layers.count > 1 ? [0, 37, 24] : [0, 0, 0]
+            }
+            lighting += [3, pad] + color
+        }
+        sendLighting(lighting)
+    }
+
+    private func sendLighting(_ lighting: [UInt8]) {
+        // A MIDI packet has limited space. RGB entries use at most five bytes each.
+        var chunk = [UInt8]()
+        var index = 0
+        while index < lighting.count {
+            let length = lighting[index] == 3 ? 5 : 4
+            if chunk.count + length > 200 {
+                send(rgbCommand + chunk + [0xF7])
+                chunk.removeAll(keepingCapacity: true)
+            }
+            chunk += lighting[index..<(index + length)]
+            index += length
+        }
+        if !chunk.isEmpty { send(rgbCommand + chunk + [0xF7]) }
     }
 
     private func applyColors(_ decks: [DeckFeedback], status: String) {
@@ -360,9 +459,7 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
             if isActive(note) {
                 let color = cueColors[note] ?? 0xFFFFFF
                 let value = cueColors[note].map { String(format: "#%06X", $0) } ?? "white (color unavailable)"
-                if let index = notes.firstIndex(of: note), let pad = layout.pad(forSlot: index + 1) {
-                    log("Physical pad \(pad): rekordbox color \(value), Launchpad RGB \(launchpadRGB(color, boosted: colorBoost))")
-                }
+                log("Cue note \(note): rekordbox color \(value), Launchpad RGB \(launchpadRGB(color, boosted: colorBoost))")
             }
         }
         refreshMenu()
@@ -374,6 +471,10 @@ private final class CueBridge: NSObject, NSApplicationDelegate {
     }
 
     private func withPacket(_ bytes: [UInt8], deliver: (UnsafePointer<MIDIPacketList>) -> OSStatus) {
+        guard bytes.count <= 256 else {
+            log("MIDI packet exceeds 256 bytes")
+            return
+        }
         var packets = MIDIPacketList()
         let status = withUnsafeMutablePointer(to: &packets) { list in
             let first = MIDIPacketListInit(list)

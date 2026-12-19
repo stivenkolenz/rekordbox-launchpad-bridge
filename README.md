@@ -65,10 +65,31 @@ V I D −      V I D −     Stem FX / тональность −1
 
 ### Своя раскладка
 
-Открой **CUE → Настроить раскладку…**. Нажми назначенный пэд, затем выбери
-другую клетку. Если она занята, назначения поменяются местами.
-**Применить** сразу обновляет Launchpad и сохраняет раскладку.
-**Сбросить** возвращает стандартную раскладку после применения.
+Открой **CUE → Настроить раскладку…**. На виде Launchpad сверху выбери
+любой квадратный пэд или круглую кнопку, затем нажми **Выбрать действие…**.
+**Убрать действие** освобождает кнопку и гасит её подсветку. Чтобы перенести
+назначение, нажми **Переместить…**, затем выбери место. Если оно занято,
+назначения поменяются местами.
+
+В списке слоёв можно создать новый слой, скопировать, переименовать или
+удалить существующий. По умолчанию круглые **◀ / ▶** сверху переключают
+слои. Можно назначить переход к конкретному слою на любую кнопку или
+выбрать слой в меню **CUE**. **Применить** сохраняет изменения и обновляет
+Launchpad. **Стандартная раскладка** восстанавливает назначения редактируемого
+слоя. Прежняя пользовательская раскладка переносится в слой **Основной**.
+
+В расширенном MIDI-профиле есть ещё 104 назначения для воспроизведения,
+петель, переходов, библиотеки, эффектов и сэмплера. Если ты уже
+пользовался мостом, заново импортируй CSV из корня проекта в порт
+**Launchpad Cue Bridge**, чтобы активировать новые команды. Если ты
+менял профиль в rekordbox вручную, сначала сохрани его копию через
+**MIDI → EXPORT**.
+
+Через **Своё MIDI-действие…** можно назначить кнопке и другие команды.
+Задай название и свободный код канала 16, например `9F01` для Note или
+`BF01` для CC. Примени раскладку, затем в **MIDI** на порту моста добавь
+нужную функцию (**ADD**) и привяжи кнопку через **LEARN**.
+[Руководство rekordbox по MIDI Learn](https://cdn.rekordbox.com/files/20241203210623/rekordbox7.0.5_midi_learn_operation_guide_EN.pdf)
 
 ### Цвета Hot Cue из rekordbox
 
@@ -170,10 +191,32 @@ dim until the bridge receives its first state from rekordbox.
 
 ### Customize the layout
 
-Open **CUE → Настроить раскладку…** (Edit layout). Click an assigned pad,
-then choose its new cell. If that cell is occupied, the assignments swap.
-**Применить** (Apply) updates the Launchpad immediately and saves the layout.
-**Сбросить** (Reset) restores the default layout when applied.
+Open **CUE → Настроить раскладку…** (Edit layout). Select any square pad
+or round button on the top-down device illustration, then click
+**Выбрать действие…** (Choose action). **Убрать действие** (Remove action)
+clears the assignment and turns off its LED. To move an assignment, click
+**Переместить…** (Move), then select the destination. If it is occupied,
+the two assignments swap.
+
+Use the layer list to create, copy, rename or delete layers. The round
+**◀ / ▶** buttons at the top switch layers by default. You can also assign
+a specific layer to any button or select one from the **CUE** menu.
+**Применить** (Apply) saves your changes and updates the Launchpad.
+**Стандартная раскладка** (Default layout) restores the selected layer's
+default assignments. An existing custom layout is carried into the
+**Основной** (Main) layer.
+
+The extended MIDI profile supplies 104 additional assignments for playback,
+loops, jumps, browsing, effects and the sampler. If you already use the
+bridge, reimport the repository's CSV for the **Launchpad Cue Bridge** port
+to enable the new actions. If you customized the mapping in rekordbox,
+save a copy via **MIDI → EXPORT** first.
+
+To map another command, choose **Своё MIDI-действие…** (Custom MIDI action).
+Enter a name and a free channel 16 code such as `9F01` for Note or `BF01` for
+CC. Apply the layout, then open **MIDI** for the bridge port, click **ADD**
+for the desired function and bind the pad with **LEARN**.
+[rekordbox MIDI Learn guide](https://cdn.rekordbox.com/files/20241203210623/rekordbox7.0.5_midi_learn_operation_guide_EN.pdf)
 
 ### Hot Cue colors from rekordbox
 

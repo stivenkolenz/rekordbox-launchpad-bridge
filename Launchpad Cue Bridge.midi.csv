@@ -39,3 +39,72 @@ ActivePartDrums,,Button,,9062,9065,,,,9062,9065,,,,
 FXPartSelectDrumsOn,,DdjSxPad,9068,,,,,9068,,,,,,
 SemitoneUp,,Button,,9069,906B,,,,,,,,,
 SemitoneDown,,Button,,906A,906C,,,,,,,,,
+PlayPause,,Button,,9200,9201,,,,9200,9201,,,,Bridge:Воспроизведение|Play / Pause
+Cue,,Button,,9202,9203,,,,9202,9203,,,,Bridge:Воспроизведение|Cue
+JumpToTrackStart,,Button,,9204,9205,,,,,,,,,Bridge:Воспроизведение|В начало трека
+TrackPrev,,Button,,9206,9207,,,,,,,,,Bridge:Воспроизведение|Предыдущий трек
+TrackNext,,Button,,9208,9209,,,,,,,,,Bridge:Воспроизведение|Следующий трек
+Sync,,Button,,920A,920B,,,,920A,920B,,,,Bridge:Воспроизведение|Beat Sync
+Master,,Button,,920C,920D,,,,920C,920D,,,,Bridge:Воспроизведение|Master Deck
+MasterTempo,,Button,,920E,920F,,,,920E,920F,,,,Bridge:Воспроизведение|Master Tempo
+KeySync,,Button,,9210,9211,,,,9210,9211,,,,Bridge:Воспроизведение|Key Sync
+KeyReset,,Button,,9212,9213,,,,,,,,,Bridge:Воспроизведение|Сброс тональности
+Quantize,,Button,,9214,9215,,,,9214,9215,,,,Bridge:Воспроизведение|Quantize
+Slip,,Button,,9216,9217,,,,9216,9217,,,,Bridge:Воспроизведение|Slip
+SlipReverse,,Button,,9218,9219,,,,,,,,,Bridge:Воспроизведение|Slip Reverse
+HeadphoneCue,,Button,,921A,921B,,,,921A,921B,,,,Bridge:Воспроизведение|Cue в наушниках
+TempoReset,,Button,,921C,921D,,,,921C,921D,,,,Bridge:Воспроизведение|Сброс темпа
+Load,,Button,,921E,921F,,,,,,,,,Bridge:Воспроизведение|Загрузить трек
+Mute,,Button,,9220,9221,,,,9220,9221,,,,Bridge:Воспроизведение|Mute
+LoopIn,,Button,,9222,9223,,,,9222,9223,,,,Bridge:Петли и переходы|Начало петли
+LoopOut,,Button,,9224,9225,,,,9224,9225,,,,Bridge:Петли и переходы|Конец петли
+ReloopExit,,Button,,9226,9227,,,,9226,9227,,,,Bridge:Петли и переходы|Reloop / Exit
+4BeatLoop,,Button,,9228,9229,,,,9228,9229,,,,Bridge:Петли и переходы|Петля 4 бита
+LoopHalf,,Button,,922A,922B,,,,,,,,,Bridge:Петли и переходы|Уменьшить петлю вдвое
+LoopDouble,,Button,,922C,922D,,,,,,,,,Bridge:Петли и переходы|Удвоить петлю
+LoopMoveLeft,,Button,,922E,922F,,,,,,,,,Bridge:Петли и переходы|Сдвинуть петлю назад
+LoopMoveRight,,Button,,9230,9231,,,,,,,,,Bridge:Петли и переходы|Сдвинуть петлю вперёд
+ActiveLoop,,Button,,9232,9233,,,,9232,9233,,,,Bridge:Петли и переходы|Active Loop
+Jump4Prev,,Button,,9234,9235,,,,,,,,,Bridge:Петли и переходы|Назад на 4 бита
+Jump4Fwd,,Button,,9236,9237,,,,,,,,,Bridge:Петли и переходы|Вперёд на 4 бита
+Jump8Prev,,Button,,9238,9239,,,,,,,,,Bridge:Петли и переходы|Назад на 8 битов
+Jump8Fwd,,Button,,923A,923B,,,,,,,,,Bridge:Петли и переходы|Вперёд на 8 битов
+Jump16Prev,,Button,,923C,923D,,,,,,,,,Bridge:Петли и переходы|Назад на 16 битов
+Jump16Fwd,,Button,,923E,923F,,,,,,,,,Bridge:Петли и переходы|Вперёд на 16 битов
+Memory,,Button,,9240,9241,,,,,,,,,Bridge:Петли и переходы|Сохранить Memory Cue
+CallPrev,,Button,,9242,9243,,,,,,,,,Bridge:Петли и переходы|Предыдущий Memory Cue
+CallNext,,Button,,9244,9245,,,,,,,,,Bridge:Петли и переходы|Следующий Memory Cue
+BrowseUp,,Button,9246,,,,,,,,,,,Bridge:Библиотека|Трек выше
+BrowseDown,,Button,9247,,,,,,,,,,,Bridge:Библиотека|Трек ниже
+Back,,Button,9248,,,,,,,,,,,Bridge:Библиотека|Назад / закрыть папку
+Forward,,Button,9249,,,,,,,,,,,Bridge:Библиотека|Вперёд / открыть папку
+RelatedTracks,,Button,924A,,,,,,,,,,,Bridge:Библиотека|Похожие треки
+TrackFilter,,Button,924B,,,,,,,,,,,Bridge:Библиотека|Фильтр треков
+PlayPausePreview,,Button,924C,,,,,,,,,,,Bridge:Библиотека|Прослушать трек
+FX1-1On,,Button,924D,,,,,924D,,,,,,Bridge:Эффекты|FX 1.1 Вкл. / Выкл.
+FX1-2On,,Button,924E,,,,,924E,,,,,,Bridge:Эффекты|FX 1.2 Вкл. / Выкл.
+FX1-3On,,Button,924F,,,,,924F,,,,,,Bridge:Эффекты|FX 1.3 Вкл. / Выкл.
+FX2-1On,,Button,9250,,,,,9250,,,,,,Bridge:Эффекты|FX 2.1 Вкл. / Выкл.
+FX2-2On,,Button,9251,,,,,9251,,,,,,Bridge:Эффекты|FX 2.2 Вкл. / Выкл.
+FX2-3On,,Button,9252,,,,,9252,,,,,,Bridge:Эффекты|FX 2.3 Вкл. / Выкл.
+FX1BeatDown,,Button,9253,,,,,,,,,,,Bridge:Эффекты|FX 1 уменьшить длительность
+FX1BeatUp,,Button,9254,,,,,,,,,,,Bridge:Эффекты|FX 1 увеличить длительность
+FX1ReleaseFXOn,,Button,9255,,,,,,,,,,,Bridge:Эффекты|FX 1 Release FX
+FX1-1Select,,Button,9256,,,,,,,,,,,Bridge:Эффекты|FX 1 следующий эффект
+FX1-1SelectBack,,Button,9257,,,,,,,,,,,Bridge:Эффекты|FX 1 предыдущий эффект
+FX2BeatDown,,Button,9258,,,,,,,,,,,Bridge:Эффекты|FX 2 уменьшить длительность
+FX2BeatUp,,Button,9259,,,,,,,,,,,Bridge:Эффекты|FX 2 увеличить длительность
+FX2ReleaseFXOn,,Button,925A,,,,,,,,,,,Bridge:Эффекты|FX 2 Release FX
+FX2-1Select,,Button,925B,,,,,,,,,,,Bridge:Эффекты|FX 2 следующий эффект
+FX2-1SelectBack,,Button,925C,,,,,,,,,,,Bridge:Эффекты|FX 2 предыдущий эффект
+FxBankALoad,,Button,925D,,,,,925D,,,,,,Bridge:Эффекты|Банк FX A
+FxBankBLoad,,Button,925E,,,,,925E,,,,,,Bridge:Эффекты|Банк FX B
+SamplerCue,,Button,925F,,,,,925F,,,,,,Bridge:Сэмплер и панели|Сэмплер в наушниках
+SamplerSync,,Button,9260,,,,,9260,,,,,,Bridge:Сэмплер и панели|Sampler Sync
+SamplerQuantize,,Button,9261,,,,,9261,,,,,,Bridge:Сэмплер и панели|Sampler Quantize
+SamplerBpmDown,,Button,9262,,,,,,,,,,,Bridge:Сэмплер и панели|Уменьшить темп сэмплера
+SamplerBpmUp,,Button,9263,,,,,,,,,,,Bridge:Сэмплер и панели|Увеличить темп сэмплера
+SamplerPanel,,Button,9264,,,,,,,,,,,Bridge:Сэмплер и панели|Панель сэмплера
+FxPanel,,Button,9265,,,,,,,,,,,Bridge:Сэмплер и панели|Панель эффектов
+PanelForward,,Button,9266,,,,,,,,,,,Bridge:Сэмплер и панели|Следующая панель
+PanelBack,,Button,9267,,,,,,,,,,,Bridge:Сэмплер и панели|Предыдущая панель

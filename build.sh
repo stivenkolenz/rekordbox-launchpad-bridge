@@ -7,7 +7,7 @@ mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Resources"
 
 xcrun swiftc -O -framework AppKit -framework CoreMIDI \
     "$project_dir/LaunchpadCueBridge.swift" "$project_dir/RekordboxColors.swift" \
-    "$project_dir/PadLayout.swift" "$project_dir/PadLayoutEditor.swift" \
+    "$project_dir/PadLayout.swift" "$project_dir/PadLayoutEditor.swift" "$project_dir/LaunchpadSurface.swift" \
     "$project_dir/StemPad.swift" "$project_dir/KeyPad.swift" \
     -o "$app_dir/Contents/MacOS/LaunchpadCueBridge"
 
@@ -25,7 +25,7 @@ cat > "$app_dir/Contents/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>
-    <string>9</string>
+    <string>10</string>
     <key>LSUIElement</key>
     <true/>
 </dict>

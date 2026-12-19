@@ -5,11 +5,11 @@ project_dir=${0:A:h}
 app_dir="$project_dir/build/Launchpad Cue Bridge.app"
 mkdir -p "$app_dir/Contents/MacOS" "$app_dir/Contents/Resources"
 
-xcrun swiftc -O -framework AppKit -framework CoreMIDI \
-    "$project_dir/LaunchpadCueBridge.swift" "$project_dir/RekordboxColors.swift" \
-    "$project_dir/PadLayout.swift" "$project_dir/PadLayoutEditor.swift" "$project_dir/LaunchpadSurface.swift" \
-    "$project_dir/StemPad.swift" "$project_dir/KeyPad.swift" \
-    -o "$app_dir/Contents/MacOS/LaunchpadCueBridge"
+cd "$project_dir"
+build_path="$project_dir/build/swiftpm"
+xcrun swift build -c release --scratch-path "$build_path" --product LaunchpadCueBridge
+bin_path=$(xcrun swift build -c release --scratch-path "$build_path" --show-bin-path)
+cp "$bin_path/LaunchpadCueBridge" "$app_dir/Contents/MacOS/LaunchpadCueBridge"
 
 cat > "$app_dir/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -25,7 +25,7 @@ cat > "$app_dir/Contents/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>
-    <string>10</string>
+    <string>11</string>
     <key>LSUIElement</key>
     <true/>
 </dict>

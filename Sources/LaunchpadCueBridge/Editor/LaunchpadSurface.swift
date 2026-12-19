@@ -1,4 +1,5 @@
 import AppKit
+import BridgeCore
 
 final class LaunchpadSurface: NSView {
     override var isFlipped: Bool { true }

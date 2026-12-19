@@ -1,14 +1,11 @@
 import AppKit
+import BridgeCore
 
 final class PadLayoutEditor: NSObject {
     private let window: NSWindow
     private let apply: (PadLayout) -> Void
     private let catalog: [RekordboxPadAction]
-    private var draft: PadLayout
-    private var layerID: UUID
-    private var layerIndex: Int { draft.layers.firstIndex { $0.id == layerID } ?? 0 }
-    private var selection: UInt8?
-    private var moveSource: UInt8?
+    private var draft: LayoutDraft
     private lazy var surface = LaunchpadSurface(target: self, action: #selector(selectPad(_:)))
     private let layers = NSPopUpButton()
     private let active = NSButton(checkboxWithTitle: "Активный слой", target: nil, action: nil)
@@ -22,8 +19,7 @@ final class PadLayoutEditor: NSObject {
     private var actionChoices = [PadAction]()
 
     init(layout: PadLayout, catalog: [RekordboxPadAction], apply: @escaping (PadLayout) -> Void) {
-        draft = layout
-        layerID = layout.activeID
+        draft = LayoutDraft(layout: layout)
         self.catalog = catalog
         self.apply = apply
         window = NSWindow(
@@ -41,10 +37,7 @@ final class PadLayoutEditor: NSObject {
 
     func show(layout: PadLayout) {
         if !window.isVisible {
-            draft = layout
-            layerID = draft.activeID
-            selection = nil
-            moveSource = nil
+            draft = LayoutDraft(layout: layout)
             refresh()
             window.center()
         }
@@ -53,9 +46,8 @@ final class PadLayoutEditor: NSObject {
     }
 
     func activeLayerChanged(from previous: UUID, to current: UUID) {
-        guard window.isVisible, draft.activeID == previous,
-              draft.layers.contains(where: { $0.id == current }) else { return }
-        draft.activeID = current
+        guard window.isVisible else { return }
+        draft.followActiveLayer(from: previous, to: current)
         refresh()
     }
 
@@ -130,76 +122,51 @@ final class PadLayoutEditor: NSObject {
     }
 
     @objc private func selectPad(_ sender: NSButton) {
-        let pad = UInt8(sender.tag)
-        if let source = moveSource, source != pad {
-            let from = draft.layers[layerIndex].bindings[source]
-            let to = draft.layers[layerIndex].bindings[pad]
-            draft.layers[layerIndex].bindings[pad] = from
-            draft.layers[layerIndex].bindings[source] = to
-        }
-        selection = pad
-        moveSource = nil
+        draft.selectPad(UInt8(sender.tag))
         refreshPadControls()
     }
 
     @objc private func selectLayer() {
-        layerID = draft.layers[layers.indexOfSelectedItem].id
-        moveSource = nil
+        draft.selectLayer(at: layers.indexOfSelectedItem)
         refresh()
     }
 
     @objc private func activateLayer() {
-        draft.activeID = layerID
+        draft.activateLayer()
         refresh()
     }
 
     @objc private func addLayer() {
-        let layer = PadLayout.emptyLayer(name: "Слой \(draft.layers.count + 1)")
-        draft.layers.append(layer)
-        layerID = layer.id
-        moveSource = nil
+        draft.addLayer(named: "Слой \(draft.layout.layers.count + 1)")
         refresh()
     }
 
     @objc private func duplicateLayer() {
-        var copy = draft.layers[layerIndex]
-        copy.id = UUID()
-        copy.name += " · копия"
-        draft.layers.insert(copy, at: layerIndex + 1)
-        layerID = copy.id
-        moveSource = nil
+        draft.duplicateLayer(named: draft.layer.name + " · копия")
         refresh()
     }
 
     @objc private func removeLayer() {
-        guard draft.layers.count > 1 else { return }
-        draft.layers.remove(at: layerIndex)
-        for index in draft.layers.indices {
-            draft.layers[index].bindings = draft.layers[index].bindings.filter { $0.value != .layer(layerID) }
-        }
-        if draft.activeID == layerID { draft.activeID = draft.layers[0].id }
-        layerID = draft.activeID
-        moveSource = nil
+        draft.removeLayer()
         refresh()
     }
 
     @objc private func resetLayer() {
-        draft.layers[layerIndex].bindings = PadLayout.standard(legacy: nil).activeLayer.bindings
-        moveSource = nil
+        draft.resetLayer()
         refresh()
     }
 
     @objc private func clearAction() { setAction(nil) }
 
     @objc private func moveAction() {
-        moveSource = moveSource == nil ? selection : nil
+        draft.toggleMove()
         refreshPadControls()
     }
 
     @objc private func cancelChanges() { window.close() }
 
     @objc private func applyChanges() {
-        apply(draft)
+        apply(draft.layout)
         window.close()
     }
 
@@ -210,9 +177,9 @@ final class PadLayoutEditor: NSObject {
         add(.deleteCue, title: "Удерживать для удаления Hot Cue", to: bridge)
         add(.previousLayer, title: "Предыдущий слой", to: bridge)
         add(.nextLayer, title: "Следующий слой", to: bridge)
-        if draft.layers.count > 1 {
+        if draft.layout.layers.count > 1 {
             let direct = submenu("Перейти на слой", in: bridge)
-            for layer in draft.layers where layer.id != layerID {
+            for layer in draft.layout.layers where layer.id != draft.layer.id {
                 add(.layer(layer.id), title: layer.name, to: direct)
             }
         }
@@ -260,7 +227,7 @@ final class PadLayoutEditor: NSObject {
     @objc private func chooseAction(_ item: NSMenuItem) { setAction(actionChoices[item.tag]) }
 
     @objc private func customAction() {
-        guard let selection else { return }
+        guard draft.selection != nil else { return }
         let alert = NSAlert()
         alert.messageText = "Своё MIDI-действие"
         alert.informativeText = "Введите код канала 16 (9F00–9F7F для Note или BF00–BF7F для CC). Затем назначьте его через MIDI Learn в rekordbox."
@@ -270,7 +237,7 @@ final class PadLayoutEditor: NSObject {
         name.placeholderString = "Название действия"
         let code = NSTextField(frame: NSRect(x: 0, y: 0, width: 285, height: 23))
         code.placeholderString = "Например 9F01"
-        if case let .custom(command, title) = draft.layers[layerIndex].bindings[selection] {
+        if case let .custom(command, title) = draft.selectedAction {
             code.stringValue = command.hex
             name.stringValue = title
         }
@@ -290,45 +257,43 @@ final class PadLayoutEditor: NSObject {
     }
 
     private func setAction(_ action: PadAction?) {
-        guard let selection else { return }
-        draft.layers[layerIndex].bindings[selection] = action
-        moveSource = nil
+        draft.setAction(action)
         refreshPadControls()
     }
 
     private func refresh() {
         layers.removeAllItems()
-        for (index, layer) in draft.layers.enumerated() {
+        for (index, layer) in draft.layout.layers.enumerated() {
             layers.addItem(withTitle: "\(index + 1). \(layer.name)")
         }
-        layers.selectItem(at: layerIndex)
-        layerName.stringValue = draft.layers[layerIndex].name
-        active.state = draft.activeID == layerID ? .on : .off
-        active.isEnabled = draft.activeID != layerID
-        remove.isEnabled = draft.layers.count > 1
+        layers.selectItem(at: draft.layerIndex)
+        layerName.stringValue = draft.layer.name
+        active.state = draft.isActiveLayer ? .on : .off
+        active.isEnabled = !draft.isActiveLayer
+        remove.isEnabled = draft.layout.layers.count > 1
         refreshPadControls()
     }
 
     private func refreshPadControls() {
-        let bindings = draft.layers[layerIndex].bindings
+        let bindings = draft.layer.bindings
         for (pad, button) in surface.buttons {
             let info = bindings[pad].map(describe)
             button.title = info?.short ?? ""
             button.tint = info?.color
-            button.state = selection == pad ? .on : .off
+            button.state = draft.selection == pad ? .on : .off
             let label = "\(button.position) · \(info?.title ?? "Без действия")"
             button.toolTip = label
             button.setAccessibilityLabel(label)
             button.needsDisplay = true
         }
-        positionLabel.stringValue = selection.flatMap { surface.buttons[$0]?.position } ?? ""
-        let selected = selection.flatMap { bindings[$0] }
-        assignmentLabel.stringValue = moveSource != nil ? "Выбери другую кнопку для переноса или обмена." :
-            selected.map(describe)?.title ?? (selection == nil ? "Выбери кнопку на Launchpad." : "Без действия")
-        assign.isEnabled = selection != nil
+        positionLabel.stringValue = draft.selection.flatMap { surface.buttons[$0]?.position } ?? ""
+        let selected = draft.selectedAction
+        assignmentLabel.stringValue = draft.moveSource != nil ? "Выбери другую кнопку для переноса или обмена." :
+            selected.map(describe)?.title ?? (draft.selection == nil ? "Выбери кнопку на Launchpad." : "Без действия")
+        assign.isEnabled = draft.selection != nil
         clear.isEnabled = selected != nil
         move.isEnabled = selected != nil
-        move.title = moveSource == nil ? "Переместить…" : "Отменить перенос"
+        move.title = draft.moveSource == nil ? "Переместить…" : "Отменить перенос"
     }
 
     private func describe(_ action: PadAction) -> (title: String, short: String, color: NSColor) {
@@ -356,8 +321,8 @@ final class PadLayoutEditor: NSObject {
         case .previousLayer: return ("Предыдущий слой", "◀", .systemTeal)
         case .nextLayer: return ("Следующий слой", "▶", .systemTeal)
         case let .layer(id):
-            let index = draft.layers.firstIndex { $0.id == id }
-            return ("Слой · \(index.map { draft.layers[$0].name } ?? "")", index.map { "L\($0 + 1)" } ?? "–", .systemTeal)
+            let index = draft.layout.layers.firstIndex { $0.id == id }
+            return ("Слой · \(index.map { draft.layout.layers[$0].name } ?? "")", index.map { "L\($0 + 1)" } ?? "–", .systemTeal)
         }
     }
 }
@@ -365,8 +330,9 @@ final class PadLayoutEditor: NSObject {
 extension PadLayoutEditor: NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) {
         let name = layerName.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        draft.layers[layerIndex].name = name.isEmpty ? "Слой \(layerIndex + 1)" : name
-        layers.selectedItem?.title = "\(layerIndex + 1). \(draft.layers[layerIndex].name)"
+        let number = draft.layerIndex + 1
+        draft.renameLayer(to: name.isEmpty ? "Слой \(number)" : name)
+        layers.selectedItem?.title = "\(number). \(draft.layer.name)"
         refreshPadControls()
     }
 }

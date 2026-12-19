@@ -11,7 +11,7 @@ MK3 в панель управления двумя деками rekordbox. С L
 
 ### Что понадобится
 
-- Mac с Xcode или Command Line Tools для сборки.
+- macOS 13 или новее и Xcode или Command Line Tools со Swift 5.9 или новее для сборки.
 - Novation Launchpad Mini MK3 по USB.
 - rekordbox 7 в режиме **Performance** с доступом к **MIDI Learn**. Проверено
   на rekordbox 7.3.0 с подключённым DDJ‑FLX4 в качестве Hardware Unlock.
@@ -137,7 +137,7 @@ loads and state changes in rekordbox.
 
 ### Requirements
 
-- A Mac with Xcode or Command Line Tools for the build.
+- macOS 13 or later and Xcode or Command Line Tools with Swift 5.9 or later for the build.
 - A Novation Launchpad Mini MK3 connected over USB.
 - rekordbox 7 in **Performance** mode with **MIDI Learn** available.
   Tested with rekordbox 7.3.0 and a connected DDJ‑FLX4 for Hardware Unlock.
@@ -251,3 +251,10 @@ values.
   **Accessibility** permission. macOS may ask you to grant it again after a rebuild.
 - **To leave Programmer Mode**, select **CUE → Quit Launchpad Cue Bridge**,
   then reconnect the Launchpad over USB.
+
+
+## Разработка / Development
+
+`swift test` запускает тесты раскладок, MIDI и подсветки без оборудования.
+`swift test` runs the layout, MIDI routing and lighting tests without hardware.
+[Architecture and project structure](ARCHITECTURE.md)

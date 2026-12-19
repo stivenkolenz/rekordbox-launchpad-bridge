@@ -1,15 +1,11 @@
 import AppKit
 import ApplicationServices
+import BridgeCore
 
 private struct DeckSnapshot: Encodable {
     let title: String
     let artist: String
     let times: [Int?]?
-}
-
-struct DeckFeedback {
-    let colors: [Int: UInt32]
-    let occupied: [Int: Bool]
 }
 
 private struct DeckElements {

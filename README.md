@@ -258,3 +258,18 @@ values.
 `swift test` запускает тесты раскладок, MIDI и подсветки без оборудования.
 `swift test` runs the layout, MIDI routing and lighting tests without hardware.
 [Architecture and project structure](ARCHITECTURE.md)
+
+### Версии / Versions
+
+В [Info.plist](Resources/Info.plist) хранятся версия приложения
+(`CFBundleShortVersionString`) и номер сборки (`CFBundleVersion`).
+Для новой версии обнови оба поля и отметь соответствующий коммит тегом
+`vMAJOR.MINOR.PATCH`. Для новой сборки той же версии увеличь только номер
+сборки. Установленную версию можно посмотреть в **CUE → О приложении…**.
+
+[Info.plist](Resources/Info.plist) stores the app version
+(`CFBundleShortVersionString`) and build number (`CFBundleVersion`).
+For a new version, update both fields and tag the corresponding commit
+as `vMAJOR.MINOR.PATCH`. For another build of the same version, increment
+the build number. Find the installed version under **CUE → О приложении…**
+(About).

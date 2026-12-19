@@ -104,12 +104,19 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
         accessibilityItem.isHidden = AXIsProcessTrusted()
         menu.addItem(accessibilityItem)
         menu.addItem(.separator())
+        let about = menu.addItem(withTitle: "О приложении…", action: #selector(showAbout), keyEquivalent: "")
+        about.target = self
         menu.addItem(withTitle: "Quit Launchpad Cue Bridge", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
         refreshConnection()
         refreshCueCount()
         refreshLayerMenu()
+    }
+
+    @objc private func showAbout() {
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.orderFrontStandardAboutPanel(nil)
     }
 
     @objc private func enableAccessibility() {

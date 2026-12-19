@@ -93,3 +93,27 @@ extension BridgeCoreTests {
         XCTAssertNil(draft.layer.bindings[11])
     }
 }
+
+extension BridgeCoreTests {
+    func testDirectAssignmentReplacesTargetAndDirectMoveSwapsOccupiedPads() {
+        let original = PadLayout.standard(legacy: nil)
+        var draft = LayoutDraft(layout: original)
+        draft.assignAction(.nextLayer, to: 81)
+        XCTAssertEqual(draft.layer.bindings[81], .nextLayer)
+        XCTAssertEqual(draft.layer.bindings[82], .standard(2))
+
+        draft.moveAction(from: 81, to: 82)
+        XCTAssertEqual(draft.layer.bindings[81], .standard(2))
+        XCTAssertEqual(draft.layer.bindings[82], .nextLayer)
+
+        draft.moveAction(from: 82, to: 11)
+        XCTAssertNil(draft.layer.bindings[82])
+        XCTAssertEqual(draft.layer.bindings[11], .nextLayer)
+
+        draft.moveAction(from: 82, to: 81)
+        draft.moveAction(from: 81, to: 99)
+        XCTAssertEqual(draft.layer.bindings[81], .standard(2))
+        XCTAssertNil(draft.layer.bindings[99])
+        XCTAssertEqual(original.activeLayer.bindings[81], .standard(1))
+    }
+}

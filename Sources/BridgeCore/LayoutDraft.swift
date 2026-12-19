@@ -19,13 +19,26 @@ package struct LayoutDraft {
     package mutating func selectPad(_ pad: UInt8) {
         guard PadLayout.allPads.contains(pad) else { return }
         if let source = moveSource, source != pad {
-            let from = layer.bindings[source]
-            let to = layer.bindings[pad]
-            layout.layers[layerIndex].bindings[pad] = from
-            layout.layers[layerIndex].bindings[source] = to
+            moveAction(from: source, to: pad)
         }
         selection = pad
         moveSource = nil
+    }
+
+    package mutating func moveAction(from source: UInt8, to destination: UInt8) {
+        guard source != destination, PadLayout.allPads.contains(destination),
+              let action = layer.bindings[source] else { return }
+        let displaced = layer.bindings[destination]
+        layout.layers[layerIndex].bindings[destination] = action
+        layout.layers[layerIndex].bindings[source] = displaced
+        selection = destination
+        moveSource = nil
+    }
+
+    package mutating func assignAction(_ action: PadAction, to pad: UInt8) {
+        guard PadLayout.allPads.contains(pad) else { return }
+        selection = pad
+        setAction(action)
     }
 
     package mutating func selectLayer(at index: Int) {

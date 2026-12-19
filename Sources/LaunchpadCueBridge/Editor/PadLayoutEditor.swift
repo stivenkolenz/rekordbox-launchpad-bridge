@@ -5,6 +5,7 @@ final class PadLayoutEditor: NSObject {
     private let window: NSWindow
     private let apply: (PadLayout) -> Void
     private let catalog: [RekordboxPadAction]
+    private let catalogView = ActionCatalogView()
     private var draft: LayoutDraft
     private lazy var surface = LaunchpadSurface(target: self, action: #selector(selectPad(_:)))
     private let layers = NSPopUpButton()
@@ -12,18 +13,16 @@ final class PadLayoutEditor: NSObject {
     private let layerName = NSTextField()
     private let assignmentLabel = NSTextField(wrappingLabelWithString: "")
     private let positionLabel = NSTextField(labelWithString: "")
-    private lazy var assign = NSButton(title: "Выбрать действие…", target: self, action: #selector(showActions(_:)))
     private lazy var clear = NSButton(title: "Убрать действие", target: self, action: #selector(clearAction))
     private lazy var move = NSButton(title: "Переместить…", target: self, action: #selector(moveAction))
     private lazy var remove = NSButton(title: "Удалить", target: self, action: #selector(removeLayer))
-    private var actionChoices = [PadAction]()
 
     init(layout: PadLayout, catalog: [RekordboxPadAction], apply: @escaping (PadLayout) -> Void) {
         draft = LayoutDraft(layout: layout)
         self.catalog = catalog
         self.apply = apply
         window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 838, height: 616),
+            contentRect: NSRect(x: 0, y: 0, width: 1024, height: 680),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -59,28 +58,33 @@ final class PadLayoutEditor: NSObject {
         active.target = self
         active.action = #selector(activateLayer)
 
-        let layerActions = NSStackView(views: [
-            NSButton(title: "+", target: self, action: #selector(addLayer)),
+        let add = NSButton(title: "+", target: self, action: #selector(addLayer))
+        add.setAccessibilityLabel("Добавить слой")
+        let layerBar = NSStackView(views: [
+            heading("Слои"), layers, add,
             NSButton(title: "Копировать", target: self, action: #selector(duplicateLayer)),
-            remove,
+            remove, layerName, active,
         ])
-        layerActions.spacing = 6
-        layerActions.views.first?.setAccessibilityLabel("Добавить слой")
+        layerBar.spacing = 8
 
-        let layerHeading = heading("Слои")
-        let padHeading = heading("Назначение кнопки")
         positionLabel.textColor = .secondaryLabelColor
         assignmentLabel.font = .systemFont(ofSize: 13, weight: .medium)
-        let divider = NSBox()
-        divider.boxType = .separator
-        let sidebar = NSStackView(views: [
-            layerHeading, layers, layerActions, layerName, active, divider,
-            padHeading, positionLabel, assignmentLabel, assign, move, clear,
-        ])
-        sidebar.orientation = .vertical
-        sidebar.alignment = .leading
-        sidebar.spacing = 12
-        sidebar.setCustomSpacing(19, after: divider)
+        let selectionBar = NSStackView(views: [positionLabel, assignmentLabel, move, clear])
+        selectionBar.spacing = 8
+
+        catalogView.categoryChanged = { [weak self] in self?.refreshCatalog(resetScroll: true) }
+        catalogView.choose = { [weak self] content in
+            guard let self, let pad = draft.selection else { return }
+            place(content, at: pad)
+        }
+        for (pad, button) in surface.buttons {
+            button.dragContent = { [weak self] in
+                guard let self, draft.layer.bindings[pad] != nil else { return nil }
+                return .pad(pad, layer: draft.layer.id)
+            }
+            button.acceptsDrop = { [weak self] content in self?.accepts(content, at: pad) == true }
+            button.performDrop = { [weak self] content in self?.place(content, at: pad) }
+        }
 
         let reset = NSButton(title: "Стандартная раскладка", target: self, action: #selector(resetLayer))
         let cancel = NSButton(title: "Отмена", target: self, action: #selector(cancelChanges))
@@ -93,25 +97,29 @@ final class PadLayoutEditor: NSObject {
         footer.spacing = 10
 
         guard let root = window.contentView else { return }
-        for view in [surface, sidebar, footer] {
+        for view in [layerBar, surface, catalogView, selectionBar, footer] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            surface.topAnchor.constraint(equalTo: root.topAnchor, constant: 20),
+            layerBar.topAnchor.constraint(equalTo: root.topAnchor, constant: 18),
+            layerBar.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
+            layers.widthAnchor.constraint(equalToConstant: 170),
+            layerName.widthAnchor.constraint(equalToConstant: 172),
+            surface.topAnchor.constraint(equalTo: layerBar.bottomAnchor, constant: 12),
             surface.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
             surface.widthAnchor.constraint(equalToConstant: 524),
             surface.heightAnchor.constraint(equalToConstant: 532),
-            sidebar.topAnchor.constraint(equalTo: surface.topAnchor, constant: 8),
-            sidebar.leadingAnchor.constraint(equalTo: surface.trailingAnchor, constant: 24),
-            sidebar.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
-            layers.widthAnchor.constraint(equalTo: sidebar.widthAnchor),
-            layerName.widthAnchor.constraint(equalTo: sidebar.widthAnchor),
-            divider.widthAnchor.constraint(equalTo: sidebar.widthAnchor),
-            assignmentLabel.widthAnchor.constraint(equalTo: sidebar.widthAnchor),
+            catalogView.topAnchor.constraint(equalTo: surface.topAnchor, constant: 3),
+            catalogView.leadingAnchor.constraint(equalTo: surface.trailingAnchor, constant: 24),
+            catalogView.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
+            catalogView.bottomAnchor.constraint(equalTo: surface.bottomAnchor),
+            selectionBar.topAnchor.constraint(equalTo: surface.bottomAnchor, constant: 8),
+            selectionBar.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
+            selectionBar.trailingAnchor.constraint(lessThanOrEqualTo: catalogView.trailingAnchor),
             footer.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
-            footer.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
-            footer.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -15),
+            footer.trailingAnchor.constraint(equalTo: catalogView.trailingAnchor),
+            footer.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -14),
         ])
     }
 
@@ -170,61 +178,74 @@ final class PadLayoutEditor: NSObject {
         window.close()
     }
 
-    @objc private func showActions(_ sender: NSButton) {
-        actionChoices.removeAll()
-        let menu = NSMenu()
-        let bridge = submenu("Управление Launchpad", in: menu)
-        add(.deleteCue, title: "Удерживать для удаления Hot Cue", to: bridge)
-        add(.previousLayer, title: "Предыдущий слой", to: bridge)
-        add(.nextLayer, title: "Следующий слой", to: bridge)
-        if draft.layout.layers.count > 1 {
-            let direct = submenu("Перейти на слой", in: bridge)
-            for layer in draft.layout.layers where layer.id != draft.layer.id {
-                add(.layer(layer.id), title: layer.name, to: direct)
-            }
+    private func accepts(_ content: LayoutDrag, at pad: UInt8) -> Bool {
+        if case let .pad(source, layer) = content {
+            return source != pad && layer == draft.layer.id && draft.layer.bindings[source] != nil
         }
-        for deck in 0..<2 {
-            let cues = submenu("Hot Cue · Дека \(deck + 1)", in: menu)
-            for index in 1...16 {
-                let slot = deck * 16 + index
-                add(.standard(slot), title: "Hot Cue \(PadLayout.label(forSlot: slot).dropFirst())", to: cues)
-            }
-        }
-        let stems = submenu("Стемы и Stem FX", in: menu)
-        for slot in (PadLayout.cueCount + 1)...PadLayout.keyOffset {
-            add(.standard(slot), title: describe(.standard(slot)).title, to: stems)
-        }
-        let keys = submenu("Тональность ±1", in: menu)
-        for slot in (PadLayout.keyOffset + 1)...PadLayout.standardActionCount {
-            add(.standard(slot), title: describe(.standard(slot)).title, to: keys)
-        }
-        var categories = Set<String>()
-        for category in catalog.map(\.category) where categories.insert(category).inserted {
-            let group = submenu(category, in: menu)
-            for action in catalog where action.category == category {
-                add(.rekordbox(action.command), title: action.title, to: group)
-            }
-        }
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Своё MIDI-действие…", action: #selector(customAction), keyEquivalent: "").target = self
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: 0), in: sender)
+        return true
     }
 
-    private func submenu(_ title: String, in menu: NSMenu) -> NSMenu {
-        let item = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
-        let nested = NSMenu(title: title)
-        item.submenu = nested
-        return nested
+    private func place(_ content: LayoutDrag, at pad: UInt8) {
+        guard accepts(content, at: pad) else { return }
+        switch content {
+        case let .pad(source, _):
+            draft.moveAction(from: source, to: pad)
+        case let .action(action):
+            draft.assignAction(action, to: pad)
+        case .customMIDI:
+            if draft.moveSource != nil { draft.toggleMove() }
+            draft.selectPad(pad)
+            DispatchQueue.main.async { [weak self] in self?.customAction() }
+        }
+        refreshPadControls()
     }
 
-    private func add(_ action: PadAction, title: String, to menu: NSMenu) {
-        let item = menu.addItem(withTitle: title, action: #selector(chooseAction(_:)), keyEquivalent: "")
-        item.target = self
-        item.tag = actionChoices.count
-        actionChoices.append(action)
+    private func refreshCatalog(resetScroll: Bool = false) {
+        let entries: [ActionCatalogView.Entry]
+        switch catalogView.category {
+        case .cues:
+            entries = standardEntries(1...PadLayout.cueCount)
+        case .stems:
+            entries = standardEntries((PadLayout.cueCount + 1)...PadLayout.keyOffset)
+        case .keys:
+            entries = standardEntries((PadLayout.keyOffset + 1)...PadLayout.standardActionCount) +
+                rekordboxEntries(in: "Воспроизведение") { $0.hasPrefix("Key Sync") || $0.hasPrefix("Сброс тональности") }
+        case .playback:
+            entries = rekordboxEntries(in: "Воспроизведение") { !$0.hasPrefix("Key Sync") && !$0.hasPrefix("Сброс тональности") }
+        case .loops:
+            entries = rekordboxEntries(in: "Петли и переходы")
+        case .library:
+            entries = rekordboxEntries(in: "Библиотека")
+        case .effects:
+            entries = rekordboxEntries(in: "Эффекты")
+        case .sampler:
+            entries = rekordboxEntries(in: "Сэмплер и панели")
+        case .layers:
+            let actions: [PadAction] = [.deleteCue, .previousLayer, .nextLayer] +
+                draft.layout.layers.filter { $0.id != draft.layer.id }.map { .layer($0.id) }
+            entries = actions.map { .init(title: describe($0).title, content: .action($0)) }
+        case .midi:
+            let known = ["Воспроизведение", "Петли и переходы", "Библиотека", "Эффекты", "Сэмплер и панели"]
+            entries = [.init(title: "Своё MIDI-действие…", content: .customMIDI)] +
+                catalog.filter { !known.contains($0.category) }.map {
+                    .init(title: $0.title, content: .action(.rekordbox($0.command)))
+                }
+        }
+        catalogView.show(entries, resetScroll: resetScroll)
     }
 
-    @objc private func chooseAction(_ item: NSMenuItem) { setAction(actionChoices[item.tag]) }
+    private func standardEntries(_ slots: ClosedRange<Int>) -> [ActionCatalogView.Entry] {
+        slots.map { slot in
+            let action = PadAction.standard(slot)
+            return .init(title: describe(action).title, content: .action(action))
+        }
+    }
+
+    private func rekordboxEntries(in category: String, matching: (String) -> Bool = { _ in true }) -> [ActionCatalogView.Entry] {
+        catalog.filter { $0.category == category && matching($0.title) }.map {
+            .init(title: $0.title, content: .action(.rekordbox($0.command)))
+        }
+    }
 
     @objc private func customAction() {
         guard draft.selection != nil else { return }
@@ -272,6 +293,7 @@ final class PadLayoutEditor: NSObject {
         active.isEnabled = !draft.isActiveLayer
         remove.isEnabled = draft.layout.layers.count > 1
         refreshPadControls()
+        refreshCatalog()
     }
 
     private func refreshPadControls() {
@@ -290,7 +312,6 @@ final class PadLayoutEditor: NSObject {
         let selected = draft.selectedAction
         assignmentLabel.stringValue = draft.moveSource != nil ? "Выбери другую кнопку для переноса или обмена." :
             selected.map(describe)?.title ?? (draft.selection == nil ? "Выбери кнопку на Launchpad." : "Без действия")
-        assign.isEnabled = draft.selection != nil
         clear.isEnabled = selected != nil
         move.isEnabled = selected != nil
         move.title = draft.moveSource == nil ? "Переместить…" : "Отменить перенос"
@@ -334,5 +355,6 @@ extension PadLayoutEditor: NSTextFieldDelegate {
         draft.renameLayer(to: name.isEmpty ? "Слой \(number)" : name)
         layers.selectedItem?.title = "\(number). \(draft.layer.name)"
         refreshPadControls()
+        if catalogView.category == .layers { refreshCatalog() }
     }
 }

@@ -31,6 +31,7 @@ final class LaunchpadSurface: NSView {
         button.target = target
         button.action = action
         button.setButtonType(.pushOnPushOff)
+        button.registerForDraggedTypes([LayoutDrag.pasteboardType])
         let position = row == 0 ? label : "Ряд \(row), колонка \(column + 1)"
         button.position = position
         addSubview(button)
@@ -58,7 +59,10 @@ final class LaunchpadSurface: NSView {
     }
 }
 
-final class LaunchpadButton: NSButton {
+final class LaunchpadButton: LayoutDragButton {
+    var acceptsDrop: ((LayoutDrag) -> Bool)?
+    var performDrop: ((LayoutDrag) -> Void)?
+    private var dropHighlighted = false { didSet { needsDisplay = true } }
     var round = false
     var hardwareLabel = ""
     var position = ""
@@ -73,8 +77,9 @@ final class LaunchpadButton: NSButton {
         let fill = tint.map { base.blended(withFraction: 0.33, of: $0) ?? base } ?? base
         fill.setFill()
         pad.fill()
-        pad.lineWidth = state == .on ? 2 : 1
-        (state == .on ? NSColor.white : tint ?? NSColor(white: 0.36, alpha: 1)).setStroke()
+        pad.lineWidth = dropHighlighted ? 3 : state == .on ? 2 : 1
+        let border: NSColor = dropHighlighted ? .systemYellow : state == .on ? .white : tint ?? NSColor(white: 0.36, alpha: 1)
+        border.setStroke()
         pad.stroke()
 
         let caption = title.isEmpty ? hardwareLabel : title
@@ -85,4 +90,38 @@ final class LaunchpadButton: NSButton {
         let size = text.size()
         text.draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2))
     }
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { updateDrag(sender) }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { updateDrag(sender) }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) { dropHighlighted = false }
+
+    override func draggingEnded(_ sender: NSDraggingInfo) { dropHighlighted = false }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        acceptedContent(sender) != nil
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        dropHighlighted = false
+        guard let content = acceptedContent(sender), let performDrop else { return false }
+        performDrop(content)
+        return true
+    }
+
+    private func updateDrag(_ sender: NSDraggingInfo) -> NSDragOperation {
+        let content = acceptedContent(sender)
+        dropHighlighted = content != nil
+        return content?.operation ?? []
+    }
+
+    private func acceptedContent(_ sender: NSDraggingInfo) -> LayoutDrag? {
+        guard let source = sender.draggingSource as? LayoutDragButton, source.window === window,
+              let data = sender.draggingPasteboard.data(forType: LayoutDrag.pasteboardType),
+              let content = try? JSONDecoder().decode(LayoutDrag.self, from: data),
+              sender.draggingSourceOperationMask.contains(content.operation),
+              acceptsDrop?(content) == true else { return nil }
+        return content
+    }
+
 }

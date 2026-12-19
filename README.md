@@ -65,11 +65,11 @@ V I D −      V I D −     Stem FX / тональность −1
 
 ### Своя раскладка
 
-Открой **CUE → Настроить раскладку…**. На виде Launchpad сверху выбери
-любой квадратный пэд или круглую кнопку, затем нажми **Выбрать действие…**.
-**Убрать действие** освобождает кнопку и гасит её подсветку. Чтобы перенести
-назначение, нажми **Переместить…**, затем выбери место. Если оно занято,
-назначения поменяются местами.
+Открой **CUE → Настроить раскладку…**. Выбери вкладку в каталоге и перетащи
+действие на квадратный пэд или круглую кнопку. Можно также нажать пэд, затем
+действие в каталоге. Чтобы переместить существующее назначение, перетащи его
+на другую кнопку. Если она занята, назначения поменяются местами.
+**Убрать действие** освобождает кнопку и гасит её подсветку.
 
 В списке слоёв можно создать новый слой, скопировать, переименовать или
 удалить существующий. По умолчанию круглые **◀ / ▶** сверху переключают
@@ -85,7 +85,7 @@ Launchpad. **Стандартная раскладка** восстанавли�
 менял профиль в rekordbox вручную, сначала сохрани его копию через
 **MIDI → EXPORT**.
 
-Через **Своё MIDI-действие…** можно назначить кнопке и другие команды.
+На вкладке **MIDI** есть **Своё MIDI-действие…** для других команд.
 Задай название и свободный код канала 16, например `9F01` для Note или
 `BF01` для CC. Примени раскладку, затем в **MIDI** на порту моста добавь
 нужную функцию (**ADD**) и привяжи кнопку через **LEARN**.
@@ -191,12 +191,11 @@ dim until the bridge receives its first state from rekordbox.
 
 ### Customize the layout
 
-Open **CUE → Настроить раскладку…** (Edit layout). Select any square pad
-or round button on the top-down device illustration, then click
-**Выбрать действие…** (Choose action). **Убрать действие** (Remove action)
-clears the assignment and turns off its LED. To move an assignment, click
-**Переместить…** (Move), then select the destination. If it is occupied,
-the two assignments swap.
+Open **CUE → Настроить раскладку…** (Edit layout). Select a catalog tab
+and drag an action to a square pad or a round button. You can also click a
+pad and then click an action. Drag an existing assignment to another button
+to move it. If that button is occupied, the assignments swap.
+**Убрать действие** (Remove action) clears the button and turns off its LED.
 
 Use the layer list to create, copy, rename or delete layers. The round
 **◀ / ▶** buttons at the top switch layers by default. You can also assign
@@ -212,7 +211,7 @@ bridge, reimport the repository's CSV for the **Launchpad Cue Bridge** port
 to enable the new actions. If you customized the mapping in rekordbox,
 save a copy via **MIDI → EXPORT** first.
 
-To map another command, choose **Своё MIDI-действие…** (Custom MIDI action).
+To map another command, choose **Своё MIDI-действие…** (Custom MIDI action) on the **MIDI** tab.
 Enter a name and a free channel 16 code such as `9F01` for Note or `BF01` for
 CC. Apply the layout, then open **MIDI** for the bridge port, click **ADD**
 for the desired function and bind the pad with **LEARN**.

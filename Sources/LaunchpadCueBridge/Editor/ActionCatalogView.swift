@@ -31,11 +31,13 @@ final class ActionCatalogView: NSView {
     private var entries = [Entry]()
     private var tabControls = [NSSegmentedControl]()
 
+    var minimumWidth: CGFloat { tabControls.map { ceil($0.fittingSize.width) }.max() ?? 0 }
+
     init() {
         super.init(frame: .zero)
         let title = NSTextField(labelWithString: "Каталог действий")
         title.font = .systemFont(ofSize: 17, weight: .semibold)
-        let hint = NSTextField(labelWithString: "Перетащи действие на пэд или выбери пэд и нажми действие.")
+        let hint = NSTextField(wrappingLabelWithString: "Перетащи действие на пэд или выбери пэд и нажми действие.")
         hint.textColor = .secondaryLabelColor
 
         tabControls = Self.tabs.enumerated().map { index, categories in
@@ -66,6 +68,7 @@ final class ActionCatalogView: NSView {
             content.leadingAnchor.constraint(equalTo: leadingAnchor),
             content.trailingAnchor.constraint(equalTo: trailingAnchor),
             content.bottomAnchor.constraint(equalTo: bottomAnchor),
+            hint.widthAnchor.constraint(equalTo: content.widthAnchor),
             scroll.widthAnchor.constraint(equalTo: content.widthAnchor),
         ])
     }

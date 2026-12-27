@@ -26,22 +26,24 @@ final class PadLayoutEditor: NSObject {
         self.apply = apply
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1024, height: 680),
-            styleMask: [.titled, .closable, .miniaturizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         super.init()
         window.title = "Раскладка Launchpad Mini MK3 · \(software.title)"
         window.isReleasedWhenClosed = false
+        window.contentMinSize = NSSize(width: 800, height: 500)
         buildContent()
         refresh()
+        window.center()
+        window.setFrameAutosaveName("Pad Layout Editor")
     }
 
     func show(layout: PadLayout) {
         if !window.isVisible {
             draft = LayoutDraft(layout: layout)
             refresh()
-            window.center()
         }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
@@ -106,22 +108,28 @@ final class PadLayoutEditor: NSObject {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
+        let preferredSurfaceWidth = surface.widthAnchor.constraint(equalTo: root.widthAnchor, multiplier: 0.54, constant: -24)
+        // Prefer this split over view hugging, but let the pad surface shrink in a short window.
+        preferredSurfaceWidth.priority = NSLayoutConstraint.Priority(rawValue: 251)
         NSLayoutConstraint.activate([
             layerBar.topAnchor.constraint(equalTo: root.topAnchor, constant: 18),
             layerBar.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
+            layerBar.trailingAnchor.constraint(lessThanOrEqualTo: root.trailingAnchor, constant: -20),
             layers.widthAnchor.constraint(equalToConstant: 170),
             layerName.widthAnchor.constraint(equalToConstant: 172),
             surface.topAnchor.constraint(equalTo: layerBar.bottomAnchor, constant: 12),
             surface.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
-            surface.widthAnchor.constraint(equalToConstant: 524),
-            surface.heightAnchor.constraint(equalToConstant: 532),
+            preferredSurfaceWidth,
+            surface.heightAnchor.constraint(equalTo: surface.widthAnchor, multiplier: LaunchpadSurface.aspectRatio),
             catalogView.topAnchor.constraint(equalTo: surface.topAnchor, constant: 3),
             catalogView.leadingAnchor.constraint(equalTo: surface.trailingAnchor, constant: 24),
             catalogView.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
-            catalogView.bottomAnchor.constraint(equalTo: surface.bottomAnchor),
+            catalogView.widthAnchor.constraint(greaterThanOrEqualToConstant: catalogView.minimumWidth),
+            catalogView.bottomAnchor.constraint(equalTo: footer.topAnchor, constant: -12),
             selectionBar.topAnchor.constraint(equalTo: surface.bottomAnchor, constant: 8),
             selectionBar.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
             selectionBar.trailingAnchor.constraint(lessThanOrEqualTo: catalogView.trailingAnchor),
+            footer.topAnchor.constraint(greaterThanOrEqualTo: selectionBar.bottomAnchor, constant: 12),
             footer.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
             footer.trailingAnchor.constraint(equalTo: catalogView.trailingAnchor),
             footer.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -14),

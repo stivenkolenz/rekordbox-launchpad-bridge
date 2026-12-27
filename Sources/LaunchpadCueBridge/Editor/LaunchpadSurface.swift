@@ -3,11 +3,13 @@ import BridgeCore
 
 final class LaunchpadSurface: NSView {
     override var isFlipped: Bool { true }
+    private static let designSize = NSSize(width: 524, height: 532)
+    static var aspectRatio: CGFloat { designSize.height / designSize.width }
     private(set) var buttons: [UInt8: LaunchpadButton] = [:]
     private static let topLabels = ["▲", "▼", "◀", "▶", "Session", "Drums", "Keys", "User"]
 
     init(target: AnyObject, action: Selector) {
-        super.init(frame: NSRect(x: 0, y: 0, width: 524, height: 532))
+        super.init(frame: NSRect(origin: .zero, size: Self.designSize))
         for (index, note) in PadLayout.gridNotes.enumerated() {
             addButton(note, row: index / 8 + 1, column: index % 8, label: "", target: target, action: action)
         }
@@ -20,6 +22,12 @@ final class LaunchpadSurface: NSView {
     }
 
     required init?(coder: NSCoder) { nil }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        // Keep the pad geometry and hit targets in the same design coordinates.
+        if newSize.width > 0 && newSize.height > 0 { setBoundsSize(Self.designSize) }
+    }
 
     private func addButton(_ note: UInt8, row: Int, column: Int, label: String, target: AnyObject, action: Selector) {
         let round = row == 0 || column == 8

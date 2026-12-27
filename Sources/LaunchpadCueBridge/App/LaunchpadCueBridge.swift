@@ -136,7 +136,7 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
         do {
             let url = try SeratoPreset.install()
             alert.messageText = "Пресет Serato установлен"
-            alert.informativeText = "В Serato DJ Pro открой Setup → MIDI, включи порт Launchpad Cue Bridge Serato и Enable Output Lighting. Затем выбери \(url.deletingPathExtension().lastPathComponent) и нажми Load."
+            alert.informativeText = "В Serato DJ Pro открой Setup → MIDI, включи порт Launchpad Cue Bridge Serato, выбери \(url.deletingPathExtension().lastPathComponent) и нажми Load. После загрузки включи Enable Output Lighting."
         } catch {
             alert.alertStyle = .warning
             alert.messageText = "Не удалось установить пресет Serato"

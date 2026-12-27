@@ -47,8 +47,8 @@ MIDI-порт и отдельную раскладку. Для DDJ-FLX4 нуже
 1. В меню **CUE → DJ** выбери **Serato DJ Pro**.
 2. Нажми **CUE → Установить MIDI-пресет Serato…**.
 3. В **Serato → Setup → MIDI** выбери **Launchpad Cue Bridge Serato**,
-   включи **Enable MIDI Device** и **Enable Output Lighting**, затем
-   выбери одноимённый пресет и нажми **Load**.
+   включи **Enable MIDI Device**, затем выбери одноимённый пресет и нажми
+   **Load**. После загрузки включи **Enable Output Lighting**.
    [Настройки MIDI Serato](https://support.serato.com/hc/en-us/articles/223446808-MIDI)
 
 В стандартной раскладке два блока по восемь Hot Cue занимают первые два
@@ -196,8 +196,8 @@ layout. The DDJ-FLX4 requires an activated copy of Serato DJ Pro.
 1. Select **Serato DJ Pro** in **CUE → DJ**.
 2. Select **CUE → Установить MIDI-пресет Serato…** (Install Serato preset).
 3. In **Serato → Setup → MIDI**, select **Launchpad Cue Bridge Serato**,
-   turn on **Enable MIDI Device** and **Enable Output Lighting**, select
-   the matching preset and click **Load**.
+   turn on **Enable MIDI Device**, select the matching preset and click
+   **Load**. Turn on **Enable Output Lighting** after loading the preset.
    [Serato MIDI settings](https://support.serato.com/hc/en-us/articles/223446808-MIDI)
 
 The default layout places eight Hot Cues per deck in the first two rows.

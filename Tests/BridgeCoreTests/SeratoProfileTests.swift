@@ -50,3 +50,24 @@ final class SeratoProfileTests: XCTestCase {
         XCTAssertEqual(engine.lights()[85], .rgb([4, 4, 4]))
     }
 }
+
+extension SeratoProfileTests {
+    func testNativeStemKeyEffectsAndSamplerMappingSchema() throws {
+        let xml = try XMLDocument(xmlString: SeratoProfile.xml())
+        XCTAssertEqual(
+            SeratoProfile.actions.count,
+            Set(SeratoProfile.actions.map(\.note)).count
+        )
+        let control = "/midi/control[@channel='9']"
+        for path in [
+            "[@control='16']/userio[@event='output']/codfather_st[@deck_set='Default'][@slot_id='0']",
+            "[@control='20']/userio[@event='click']/codfather_fx[@deck_set='Default'][@slot_id='0']",
+            "[@control='32']/userio[@event='click']/key_shift/translation[@static_value='Up']",
+            "[@control='33']/userio[@event='click']/key_shift/translation[@static_value='Down']",
+            "[@control='76']/userio[@event='click']/effect_level_1_slot_enable[@deck_set='DJ Effects'][@slot_id='1']",
+            "[@control='83']/userio[@event='output']/sample_player_slot_play[@deck_set='Sample Player'][@deck_id='1'][@slot_id='1']",
+        ] {
+            XCTAssertEqual(try xml.nodes(forXPath: control + path).count, 1, path)
+        }
+    }
+}

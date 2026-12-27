@@ -2,6 +2,11 @@ import BridgeCore
 import CoreMIDI
 import Foundation
 
+private enum VirtualEndpointDirection: String {
+    case source
+    case destination
+}
+
 @MainActor
 final class CoreMIDITransport {
     var onPads: (([MIDIMessage]) -> Void)?
@@ -49,11 +54,29 @@ final class CoreMIDITransport {
                 stop()
                 return false
             }
+            restoreUniqueID(for: source, software: software, direction: .source)
+            restoreUniqueID(for: destination, software: software, direction: .destination)
             virtualSources[software] = source
             onDiagnostic?("Virtual MIDI port ready: \(software.portName)")
         }
         discoverLaunchpad()
         return true
+    }
+
+    private func restoreUniqueID(for endpoint: MIDIEndpointRef, software: DJSoftware, direction: VirtualEndpointDirection) {
+        let defaults = UserDefaults.standard
+        let key = "CoreMIDIEndpointID.\(software.rawValue).\(direction.rawValue)"
+        if let savedID = Int32(exactly: defaults.integer(forKey: key)), savedID != 0 {
+            let status = MIDIObjectSetIntegerProperty(endpoint, kMIDIPropertyUniqueID, savedID)
+            if status == noErr { return }
+            onDiagnostic?("CoreMIDI could not restore \(software.portName) \(direction.rawValue) ID: \(status)")
+        }
+
+        // If the previous ID is taken, keep the new ID assigned by CoreMIDI.
+        var generatedID: MIDIUniqueID = 0
+        if MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyUniqueID, &generatedID) == noErr {
+            defaults.set(Int(generatedID), forKey: key)
+        }
     }
 
     func stop() {

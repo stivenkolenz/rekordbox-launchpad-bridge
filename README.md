@@ -60,9 +60,12 @@ MIDI-порт и отдельную раскладку. Для DDJ-FLX4 нуже
 тональности нужен **Pitch ’n Time DJ**.
 [О тональности в Serato](https://support.serato.com/hc/en-us/articles/207748178-Key-Shift-and-Key-Sync-with-Pitch-n-Time-DJ)
 
-Подсветка Hot Cue в режиме Serato использует MIDI-состояние точки.
-Занятый слот белый, пустой приглушённый. Пользовательские RGB-цвета Serato
-этот пресет не передаёт.
+Launchpad показывает сохранённые цвета Hot Cue из тегов локальных файлов
+FLAC, MP3, AIFF и WAV, если в журнале Serato есть запись о загрузке файла
+в деку. В меню **CUE** указаны деки, для которых мост прочитал цвета.
+При отсутствии цвета, в том числе у стриминговых треков, занятый слот
+светится белым. Включи **Enable Output Lighting**, чтобы мост получал
+изменения занятости слотов по MIDI.
 
 ### Раскладка по умолчанию в rekordbox
 
@@ -146,7 +149,7 @@ uv pip install --python "$support/venv/bin/python" pyrekordbox==0.5.0
 - **В MIDI нет порта моста.** Запусти **Launchpad Cue Bridge**, затем открой
   окно MIDI заново. Если трек уже был загружен, перезагрузи его в деке,
   чтобы обновить состояние пэдов.
-- **Занятые Hot Cue белые.** Проверь Python-окружение и доступ
+- **Занятые Hot Cue в rekordbox белые.** Проверь Python-окружение и доступ
   **«Универсальный доступ»**. После пересборки macOS может попросить
   подтвердить разрешение снова.
 - **Нужно выйти из Programmer Mode.** Выбери **CUE → Quit Launchpad Cue
@@ -210,8 +213,11 @@ navigation, FX banks and routing, and sampler banks, playback and stop.
 Key shifting requires **Pitch ’n
 Time DJ**. [Serato key controls](https://support.serato.com/hc/en-us/articles/207748178-Key-Shift-and-Key-Sync-with-Pitch-n-Time-DJ)
 
-Serato cue lights use MIDI slot status. Occupied slots light white and
-empty slots stay dim. This preset carries slot status only.
+Launchpad shows saved Hot Cue colors from local FLAC, MP3, AIFF and WAV
+tags when Serato's log identifies the file on the deck. The **CUE** menu
+lists the decks whose colors the bridge has read. When a color is
+unavailable, including for streaming tracks, an occupied pad is white.
+Turn on **Enable Output Lighting** to receive slot status changes over MIDI.
 
 ### Default rekordbox layout
 
@@ -295,7 +301,7 @@ values.
 - **The bridge is missing from the MIDI device list.** Start **Launchpad Cue
   Bridge** and reopen the MIDI window. If a track was already loaded, reload
   it in its deck to refresh the pad state.
-- **Occupied Hot Cues are white.** Check the Python environment and
+- **Occupied Hot Cues are white in rekordbox.** Check the Python environment and
   **Accessibility** permission. macOS may ask you to grant it again after a rebuild.
 - **To leave Programmer Mode**, select **CUE → Quit Launchpad Cue Bridge**,
   then reconnect the Launchpad over USB.

@@ -10,6 +10,7 @@ package struct BridgeEngine {
     private let software: DJSoftware
     private var feedback = RekordboxFeedback()
     private var seratoFeedback = [PadMIDI: Bool]()
+    private var seratoColors = [Int: [Int: UInt32]]()
 
     package init(layout: PadLayout, colorBoost: Bool, software: DJSoftware = .rekordbox) {
         self.software = software
@@ -20,9 +21,9 @@ package struct BridgeEngine {
     package var cueCounts: [Int]? {
         if software == .rekordbox { return feedback.cueCounts }
         let cues = SeratoProfile.actions.filter { if case .cue = $0.kind { return true }; return false }
-        guard cues.contains(where: { seratoFeedback[$0.command] != nil }) else { return nil }
+        guard !seratoColors.isEmpty || cues.contains(where: { seratoFeedback[$0.command] != nil }) else { return nil }
         return (0..<2).map { deck in
-            cues.filter { $0.deck == deck && seratoFeedback[$0.command] == true }.count
+            cues.filter { $0.deck == deck && isSeratoCueActive($0) }.count
         }
     }
 
@@ -38,6 +39,17 @@ package struct BridgeEngine {
 
     package mutating func applyCueFeedback(_ decks: [DeckFeedback]) {
         feedback.apply(decks)
+    }
+
+    package mutating func applySeratoCueColors(_ colors: [Int: [Int: UInt32]], changedDecks: Set<Int>) {
+        seratoColors = colors
+        for action in SeratoProfile.actions where changedDecks.contains(action.deck) {
+            if case .cue = action.kind { seratoFeedback.removeValue(forKey: action.command) }
+        }
+    }
+
+    private func isSeratoCueActive(_ cue: SeratoAction) -> Bool {
+        seratoFeedback[cue.command] ?? (seratoColors[cue.deck]?[cue.slot] != nil)
     }
 
     package func lights() -> [UInt8: PadLight] {
@@ -70,7 +82,7 @@ package struct BridgeEngine {
             let pressed = outputs.contains(entry.command)
             switch entry.kind {
             case .cue:
-                return .rgb(state == true ? [127, 127, 127] : [4, 4, 4])
+                return .rgb(isSeratoCueActive(entry) ? cueColor(seratoColors[entry.deck]?[entry.slot] ?? 0xFFFFFF) : [4, 4, 4])
             case let .stem(part):
                 let palette: [[UInt8]] = [[0, 127, 0], [127, 65, 0], [127, 0, 0], [0, 36, 127]]
                 let flashes: [UInt8] = [21, 9, 5, 45]

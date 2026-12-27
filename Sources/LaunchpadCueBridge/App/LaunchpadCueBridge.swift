@@ -37,6 +37,8 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
     private let catalog: [RekordboxPadAction]
     private var editor: PadLayoutEditor?
     private var colorReader: RekordboxColors?
+    private var seratoCueReader: SeratoCueReader?
+    private var seratoTracks = [Int: SeratoCueReader.Track]()
     private var statusItem: NSStatusItem?
     private let connectionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let softwareItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -89,6 +91,9 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
         let reader = RekordboxColors { [weak self] colors, status in self?.applyColors(colors, status: status) }
         colorReader = reader
         reader.start()
+        let seratoReader = SeratoCueReader { [weak self] in self?.applySeratoTracks($0) }
+        seratoCueReader = seratoReader
+        seratoReader.start()
         if CommandLine.arguments.contains("--request-accessibility") && !AXIsProcessTrusted() {
             enableAccessibility()
         }
@@ -179,7 +184,9 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
     }
 
     private func updateColorStatus() {
-        colorItem.title = software == .rekordbox ? rekordboxColorStatus : "Serato · MIDI Output Lighting"
+        let coloredDecks = seratoTracks.keys.sorted().map { String($0 + 1) }.joined(separator: ", ")
+        let seratoStatus = coloredDecks.isEmpty ? "Serato · MIDI Output Lighting" : "Serato · Hot Cue RGB · Deck " + coloredDecks
+        colorItem.title = software == .rekordbox ? rekordboxColorStatus : seratoStatus
         accessibilityItem.isHidden = software == .serato || AXIsProcessTrusted()
     }
 
@@ -261,6 +268,30 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
         let lights = engine.lights()
         transport.setLights(lights.filter { displayedLights[$0.key] != $0.value })
         displayedLights = lights
+    }
+
+    private func applySeratoTracks(_ tracks: [Int: SeratoCueReader.Track]) {
+        let decks = Set(seratoTracks.keys).union(tracks.keys)
+        let changedDecks = decks.filter { seratoTracks[$0]?.url != tracks[$0]?.url }
+        seratoTracks = tracks
+        let colors = tracks.mapValues(\.colors)
+        if verbose {
+            for deck in colors.keys.sorted() {
+                let rgb = colors[deck, default: [:]].sorted { $0.key < $1.key }
+                    .map { String(format: "%d=#%06X", $0.key + 1, $0.value) }.joined(separator: " ")
+                log("Serato Hot Cue RGB · Deck \(deck + 1) · \(rgb)")
+            }
+        }
+        guard software == .serato else {
+            var serato = inactiveEngines[.serato] ?? makeEngine(for: .serato)
+            serato.applySeratoCueColors(colors, changedDecks: changedDecks)
+            inactiveEngines[.serato] = serato
+            return
+        }
+        engine.applySeratoCueColors(colors, changedDecks: changedDecks)
+        updateColorStatus()
+        renderLights()
+        refreshCueCount()
     }
 
     private func applyColors(_ decks: [DeckFeedback], status: String) {

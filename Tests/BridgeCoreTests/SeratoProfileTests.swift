@@ -7,7 +7,6 @@ final class SeratoProfileTests: XCTestCase {
         let xml = try XMLDocument(xmlString: SeratoProfile.xml())
         let controls = try xml.nodes(forXPath: "/midi/control")
         XCTAssertEqual(controls.count, SeratoProfile.actions.count + 16)
-        XCTAssertLessThanOrEqual(SeratoProfile.actions.count, 128)
         for deck in 0..<2 {
             for slot in 0..<8 {
                 let note = deck * 8 + slot
@@ -56,7 +55,7 @@ extension SeratoProfileTests {
         let xml = try XMLDocument(xmlString: SeratoProfile.xml())
         XCTAssertEqual(
             SeratoProfile.actions.count,
-            Set(SeratoProfile.actions.map(\.note)).count
+            Set(SeratoProfile.actions.map(\.id)).count
         )
         let control = "/midi/control[@channel='9']"
         for path in [
@@ -69,5 +68,26 @@ extension SeratoProfileTests {
         ] {
             XCTAssertEqual(try xml.nodes(forXPath: control + path).count, 1, path)
         }
+    }
+}
+
+extension SeratoProfileTests {
+    func testExpandedPresetKeepsOldCommandsAndUsesASeparateChannel() throws {
+        let xml = try XMLDocument(xmlString: SeratoProfile.xml())
+        let controls = try xml.nodes(forXPath: "/midi/control").compactMap { $0 as? XMLElement }
+        let addresses = controls.map {
+            [$0.attribute(forName: "channel")?.stringValue, $0.attribute(forName: "control")?.stringValue]
+        }
+        XCTAssertEqual(addresses.count, Set(addresses).count)
+        XCTAssertEqual(try xml.nodes(forXPath: "/midi/control[@channel='9'][@control='0']/userio/cue_point").count, 1)
+        XCTAssertEqual(try xml.nodes(forXPath: "/midi/control[@channel='9'][@control='118']/userio[@event='click']/loop_out").count, 1)
+        XCTAssertEqual(try xml.nodes(forXPath: "/midi/control[@channel='11'][@control='24']/userio/sample_player_slot_stop/translation[@static_value='Stop']").count, 1)
+        XCTAssertEqual(try xml.nodes(forXPath: "/midi/control[@channel='11'][@control='80']/userio/effect_bank_channel_assign/translation[@behaviour='multi_toggle']").count, 1)
+
+        var layout = SeratoProfile.makeLayout()
+        layout.layers[0].bindings[81] = .serato(152)
+        var router = PadRouter(layout: layout, software: .serato)
+        XCTAssertEqual(router.route(.init(status: 0x90, number: 81, value: 127)), [[0x9A, 24, 127]])
+        XCTAssertEqual(router.route(.init(status: 0x80, number: 81, value: 0)), [[0x8A, 24, 0]])
     }
 }

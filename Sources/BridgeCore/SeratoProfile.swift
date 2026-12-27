@@ -14,7 +14,7 @@ package struct SeratoAction {
         case control
     }
 
-    package let note: UInt8
+    package let id: UInt8
     package let title: String
     package let short: String
     package let category: String
@@ -26,21 +26,24 @@ package struct SeratoAction {
     let deckSet: String
     let feedbackSlot: Int?
     let actionOn: String
-    let toggle: Bool
+    let behaviour: String
     let staticValue: String?
 
-    var command: PadMIDI { PadMIDI(status: 0x98, number: note)! }
+    var command: PadMIDI {
+        // Keep the original assignments on channel 9 and reserve channel 10 for cue deletion.
+        PadMIDI(status: id < 128 ? 0x98 : 0x9A, number: id & 0x7F)!
+    }
     var deleteCommand: PadMIDI? {
         guard case .cue = kind else { return nil }
-        return PadMIDI(status: 0x99, number: note)
+        return PadMIDI(status: 0x99, number: command.number)
     }
 }
 
 package enum SeratoProfile {
     package static let actions: [SeratoAction] = makeActions()
-    static let byNote = Dictionary(uniqueKeysWithValues: actions.map { ($0.note, $0) })
+    private static let byID = Dictionary(uniqueKeysWithValues: actions.map { ($0.id, $0) })
 
-    package static func action(for note: UInt8) -> SeratoAction? { byNote[note] }
+    package static func action(for id: UInt8) -> SeratoAction? { byID[id] }
 
     package static func makeLayout() -> PadLayout {
         var layer = PadLayout.emptyLayer(name: "Основной")
@@ -64,18 +67,18 @@ package enum SeratoProfile {
     package static func xml() -> String {
         var rows = ["<?xml version=\"1.0\" encoding=\"UTF-8\"?>", "<midi app=\" 5.2.0.646\">"]
         for action in actions {
-            rows.append(control(channel: 9, action: action, element: action.element, feedback: action.feedbackElement,
-                                toggle: action.toggle, staticValue: action.staticValue))
-            if action.deleteCommand != nil {
-                rows.append(control(channel: 10, action: action, element: "cue_point_delete", feedback: nil,
-                                    toggle: false, staticValue: nil))
+            rows.append(control(command: action.command, action: action, element: action.element, feedback: action.feedbackElement,
+                                behaviour: action.behaviour, staticValue: action.staticValue))
+            if let delete = action.deleteCommand {
+                rows.append(control(command: delete, action: action, element: "cue_point_delete", feedback: nil,
+                                    behaviour: "explicit", staticValue: nil))
             }
         }
         return (rows + ["</midi>", ""]).joined(separator: "\n")
     }
 
-    private static func control(channel: Int, action: SeratoAction, element: String, feedback: String?,
-                                toggle: Bool, staticValue: String?) -> String {
+    private static func control(command: PadMIDI, action: SeratoAction, element: String, feedback: String?,
+                                behaviour: String, staticValue: String?) -> String {
         let deck = "deck_set=\"\(action.deckSet)\" deck_id=\"\(action.deck)\""
         let attributes = deck + " slot_id=\"\(action.slot)\""
         let trigger = "action_on=\"\(action.actionOn)\""
@@ -83,10 +86,10 @@ package enum SeratoProfile {
         if let staticValue {
             translation = trigger + " behaviour=\"static\" static_value=\"\(staticValue)\""
         } else {
-            translation = trigger + " behaviour=\"\(toggle ? "toggle" : "explicit")\""
+            translation = trigger + " behaviour=\"\(behaviour)\""
         }
         var rows = [
-            "  <control channel=\"\(channel)\" event_type=\"Note On\" control=\"\(action.note)\">",
+            "  <control channel=\"\(Int(command.status & 0x0F) + 1)\" event_type=\"Note On\" control=\"\(command.number)\">",
             "    <userio event=\"click\"><\(element) \(attributes)><translation \(translation)/></\(element)></userio>",
         ]
         if let feedback {
@@ -107,14 +110,14 @@ package enum SeratoProfile {
                  slot: Int = 0, kind: SeratoAction.Kind = .control, feedback: String? = nil,
                  toggle: Bool = false, staticValue: String? = nil, deckSpecific: Bool = true,
                  note: UInt8? = nil, deckSet: String = "Default", feedbackSlot: Int? = nil,
-                 actionOn: String? = nil) {
+                 actionOn: String? = nil, behaviour: String? = nil) {
             let trigger = actionOn ?? (toggle || staticValue != nil ? "press" : "any")
-            result.append(SeratoAction(note: note ?? UInt8(result.count),
+            result.append(SeratoAction(id: note ?? UInt8(result.count),
                                        title: deckSpecific ? "\(title) · Дека \(deck + 1)" : title,
                                        short: short, category: category, kind: kind, element: element,
                                        feedbackElement: feedback, deck: deck, slot: slot, deckSet: deckSet,
                                        feedbackSlot: feedbackSlot, actionOn: trigger,
-                                       toggle: toggle, staticValue: staticValue))
+                                       behaviour: behaviour ?? (toggle ? "toggle" : "explicit"), staticValue: staticValue))
         }
 
         for deck in 0..<2 {
@@ -182,6 +185,117 @@ package enum SeratoProfile {
             deckSpecific: false, note: 97)
         add("library_scroll_horizontal", "Библиотека вправо", "→", category: "Библиотека", deck: 0, staticValue: "right",
             deckSpecific: false, note: 98)
+        let deckButtons: [(id: UInt8, element: String, title: String, short: String, category: String, feedback: Bool)] = [
+            (100, "fast_forward", "Перемотка вперёд", "Fwd", "Плеер", false),
+            (102, "mute", "Silent Cue", "Mute", "Плеер", true),
+            (104, "auto_loop_roll", "Loop Roll", "Roll", "Петли", true),
+            (112, "sync_off", "Выключить Sync", "Sync−", "Плеер", false),
+            (114, "musical_key_sync", "Key Sync", "KeySync", "Тональность", true),
+            (116, "loop_in", "Loop In", "In", "Петли", true),
+            (118, "loop_out", "Loop Out", "Out", "Петли", true),
+            (120, "reloop", "Перезапустить петлю", "Reloop", "Петли", true),
+            (122, "loop", "Включить / выключить петлю", "Loop", "Петли", true),
+            (124, "loop_length_half", "Уменьшить петлю вдвое", "½", "Петли", false),
+            (126, "loop_length_double", "Удвоить петлю", "×2", "Петли", false),
+        ]
+        for deck in 0..<2 {
+            let offset = UInt8(deck)
+            for button in deckButtons {
+                let toggle = button.element == "mute" || button.element == "musical_key_sync"
+                let hold = ["fast_forward", "auto_loop_roll", "sync_off"].contains(button.element)
+                add(button.element, button.title, button.short, category: button.category, deck: deck,
+                    feedback: button.feedback ? button.element : nil, toggle: toggle, note: button.id + offset,
+                    actionOn: hold ? "any" : "press")
+            }
+            add("cue_point_set", "Поставить Hot Cue в следующий слот", "SetCue", category: "Hot Cue",
+                deck: deck, slot: -1, note: 110 + offset, actionOn: "press")
+            for (i, title) in ["1/2", "1", "2", "4"].enumerated() {
+                add("auto_loop_specific_length", "Auto Loop · \(title) бит", "L\(title)", category: "Петли",
+                    deck: deck, slot: 4 + i, feedback: "auto_loop_specific_length",
+                    note: UInt8(128 + i * 2) + offset)
+            }
+            for (i, title) in ["1", "2", "4", "8"].enumerated() {
+                add("beat_jump_step", "Размер Beat Jump · \(title) бит", "J\(title)", category: "Петли",
+                    deck: deck, slot: 5 + i, feedback: "beat_jump_step",
+                    note: UInt8(136 + i * 2) + offset, actionOn: "press")
+            }
+            for (direction, label) in ["Влево", "Вправо"].enumerated() {
+                let side = UInt8(direction * 2) + offset
+                let arrow = direction == 0 ? "←" : "→"
+                add("shift_loop", "Сдвиг петли · \(label)", "Loop\(arrow)", category: "Петли", deck: deck,
+                    slot: direction, note: 106 + side, actionOn: "press")
+                add("shift_auto_loop_range", "Диапазон Auto Loop · \(label)", "L\(arrow)", category: "Петли", deck: deck,
+                    slot: direction + 1, note: 144 + side, actionOn: "press")
+                add("beat_jump_shift_range", "Диапазон Beat Jump · \(label)", "J\(arrow)", category: "Петли", deck: deck,
+                    slot: direction + 1, note: 148 + side, actionOn: "press")
+            }
+        }
+
+        for slot in 0..<8 {
+            let offset = UInt8(slot)
+            let label = "Слот \(slot + 1)"
+            add("sample_player_slot_stop", "Остановить сэмпл · \(label)", "Stop\(slot + 1)", category: "Сэмплер",
+                deck: slot, feedback: "sample_player_slot_play", staticValue: "Stop", deckSpecific: false,
+                note: 152 + offset, deckSet: "Sample Player", feedbackSlot: 1)
+            add("sample_player_slot_loop", "Повтор сэмпла · \(label)", "Loop\(slot + 1)", category: "Сэмплер",
+                deck: slot, feedback: "sample_player_slot_loop", toggle: true, deckSpecific: false,
+                note: 160 + offset, deckSet: "Sample Player")
+            add("sample_player_slot_play_mode", "Режим воспроизведения · \(label)", "Mode\(slot + 1)", category: "Сэмплер",
+                deck: slot, toggle: true, deckSpecific: false, note: 168 + offset, deckSet: "Sample Player")
+            add("sync", "Синхронизировать сэмпл · \(label)", "Sync\(slot + 1)", category: "Сэмплер",
+                deck: slot, feedback: "sync", deckSpecific: false, note: 176 + offset, deckSet: "Sample Player")
+            add("sync_off", "Выключить Sync · \(label)", "Off\(slot + 1)", category: "Сэмплер",
+                deck: slot, deckSpecific: false, note: 184 + offset, deckSet: "Sample Player")
+        }
+        for (i, bank) in ["A", "B", "C", "D"].enumerated() {
+            add("sample_player_bank_select", "Банк сэмплера \(bank)", "Bank\(bank)", category: "Сэмплер", deck: 0,
+                staticValue: "Bank \(bank)", deckSpecific: false, note: UInt8(192 + i), actionOn: "any")
+            add("select_favorite_fx_bank", "Банк FX \(bank)", "FX\(bank)", category: "Эффекты", deck: 0,
+                staticValue: bank, deckSpecific: false, note: UInt8(200 + i), deckSet: "DJ Effects")
+        }
+        for (i, output) in ["1", "2", "M"].enumerated() {
+            add("sample_player_master_output_select", "Выход сэмплера \(output)", "Out\(output)",
+                category: "Сэмплер", deck: 0, staticValue: "Sample Player Output \(output)", deckSpecific: false,
+                note: UInt8(196 + i), actionOn: "any")
+            for unit in 0..<2 {
+                let bus = i == 2 ? 0 : i + 1
+                add("effect_bank_channel_assign", "FX \(unit + 1) → \(output)", "FX→\(output)",
+                    category: "Эффекты", deck: unit, slot: bus, feedback: "effect_bank_channel_assign",
+                    deckSpecific: false, note: UInt8(208 + unit * 3 + i), deckSet: "DJ Effects",
+                    actionOn: "press", behaviour: "multi_toggle")
+            }
+        }
+        add("sample_player_mute", "Выключить / включить сэмплер", "S Mute", category: "Сэмплер", deck: 0,
+            feedback: "sample_player_mute", toggle: true, deckSpecific: false, note: 199)
+
+        for (i, effect) in ["Filter", "Dub Echo", "Reverb", "Noise"].enumerated() {
+            add("channel_effects_select", "Channel FX · \(effect)", effect, category: "Эффекты", deck: 0,
+                slot: i, feedback: "channel_effects_select", toggle: true, deckSpecific: false, note: UInt8(204 + i))
+        }
+        for unit in 0..<2 {
+            for (i, direction) in ["decrement", "increment"].enumerated() {
+                let sign = i == 0 ? "−" : "+"
+                add("effect_bank_beats_multiplier_directed_control", "FX \(unit + 1) · длительность \(sign)", "FX\(sign)",
+                    category: "Эффекты", deck: unit, slot: i, deckSpecific: false, note: UInt8(214 + unit * 2 + i),
+                    deckSet: "DJ Effects", actionOn: "press", behaviour: direction)
+            }
+            add("effect_bank_tap_tempo", "FX \(unit + 1) · Tap Tempo", "Tap", category: "Эффекты",
+                deck: unit, deckSpecific: false, note: UInt8(218 + unit * 2), deckSet: "DJ Effects")
+            add("effect_bank_tap_tempo", "FX \(unit + 1) · сброс темпа", "Reset", category: "Эффекты",
+                deck: unit, staticValue: "Clear", deckSpecific: false, note: UInt8(219 + unit * 2), deckSet: "DJ Effects")
+        }
+
+        let browserButtons: [(String, String, String, String)] = [
+            ("tab_library", "Фокус библиотеки", "Tab", "TAB"),
+            ("toggle_library_mode", "Вид библиотеки", "View", "toggle_library"),
+            ("active_deck_toggle", "Переключить активную деку", "Deck", "on"),
+            ("widget_cycle", "Следующая панель", "Panel", "Forward"),
+            ("undo_load_track", "Отменить загрузку трека", "Undo", "on"),
+        ]
+        for (index, item) in browserButtons.enumerated() {
+            add(item.0, item.1, item.2, category: "Библиотека", deck: 0, staticValue: item.3,
+                deckSpecific: false, note: UInt8(222 + index))
+        }
         return result
     }
 }

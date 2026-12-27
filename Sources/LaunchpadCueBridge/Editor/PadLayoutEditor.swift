@@ -209,7 +209,7 @@ final class PadLayoutEditor: NSObject {
         let category = catalogView.category
         if software == .serato && category != .layers && category != .midi {
             let entries = SeratoProfile.actions.filter { $0.category == category.rawValue }.map {
-                ActionCatalogView.Entry(title: $0.title, content: .action(.serato($0.note)))
+                ActionCatalogView.Entry(title: $0.title, content: .action(.serato($0.id)))
             }
             catalogView.show(entries, resetScroll: resetScroll)
             return

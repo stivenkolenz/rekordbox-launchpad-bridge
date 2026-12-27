@@ -53,8 +53,10 @@ MIDI-порт и отдельную раскладку. Для DDJ-FLX4 нуже
 
 В стандартной раскладке два блока по восемь Hot Cue занимают первые два
 ряда. Нижняя правая круглая кнопка работает как модификатор удаления,
-как и в rekordbox. Каталог Serato включает стемы, Stem FX, тональность,
-воспроизведение, петли, библиотеку, эффекты и сэмплер. Для сдвига
+как и в rekordbox. В каталоге есть стемы, Stem FX, тональность и
+транспорт, ручные петли и Loop Roll, размеры Auto Loop и Beat Jump,
+навигация по библиотеке, банки и маршрутизация FX, а также банки,
+запуск и остановка сэмплов. Для сдвига
 тональности нужен **Pitch ’n Time DJ**.
 [О тональности в Serato](https://support.serato.com/hc/en-us/articles/207748178-Key-Shift-and-Key-Sync-with-Pitch-n-Time-DJ)
 
@@ -202,8 +204,10 @@ layout. The DDJ-FLX4 requires an activated copy of Serato DJ Pro.
 
 The default layout places eight Hot Cues per deck in the first two rows.
 Hold the bottom-right round button and press a cue pad to delete that cue.
-The Serato catalog includes stems, Stem FX, key controls, transport, loops,
-browsing, effects and sampler controls. Key shifting requires **Pitch ’n
+The Serato catalog includes stems, Stem FX, key and transport controls,
+manual loops and Loop Roll, Auto Loop and Beat Jump lengths, browser
+navigation, FX banks and routing, and sampler banks, playback and stop.
+Key shifting requires **Pitch ’n
 Time DJ**. [Serato key controls](https://support.serato.com/hc/en-us/articles/207748178-Key-Shift-and-Key-Sync-with-Pitch-n-Time-DJ)
 
 Serato cue lights use MIDI slot status. Occupied slots light white and

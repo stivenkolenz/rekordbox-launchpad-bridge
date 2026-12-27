@@ -10,16 +10,18 @@ cue-color helper.
 
 | Location | Responsibility |
 | --- | --- |
-| `Sources/BridgeCore` | Layouts, the editor draft, MIDI routing, rekordbox feedback and pad light states. |
+| `Sources/BridgeCore` | Layouts, the editor draft, MIDI routing, DJ software profiles, feedback and pad light states. |
 | `Sources/LaunchpadCueBridge/App` | App lifetime, menu bar, active layer, and wiring between the core and macOS. |
 | `Sources/LaunchpadCueBridge/Editor` | AppKit controls, device illustration, and action selection. |
-| `Sources/LaunchpadCueBridge/Integrations` | CoreMIDI ports and Launchpad SysEx, preferences, and the rekordbox color reader. |
+| `Sources/LaunchpadCueBridge/Integrations` | CoreMIDI ports and Launchpad SysEx, preferences, the Serato preset installer and the rekordbox color reader. |
 | `Tests/BridgeCoreTests` | Routing, editing, compatibility and feedback tests that run without external applications or hardware. |
 
 A pad event enters through CoreMIDI and reaches `PadRouter` as a typed
-`MIDIMessage`. The app sends its resulting commands to rekordbox.
-rekordbox feedback updates `BridgeEngine`, which resolves the light state
-for each pad on the active layer. The app forwards changes to the Launchpad.
+`MIDIMessage`. The app sends the resulting commands to the selected DJ
+software through its dedicated virtual port. Feedback updates
+`BridgeEngine`, which resolves the light state for each pad on the active
+layer. The Serato action catalog and MIDI preset are both generated from
+`SeratoProfile`. Each DJ application has its own saved layout. The app forwards changes to the Launchpad.
 The editor operates on a `LayoutDraft`. Applying it hands the saved layout
 back to the app and releases any held commands before replacing the bindings.
 

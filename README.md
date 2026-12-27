@@ -5,9 +5,9 @@
 ## Русский
 
 Приложение для строки меню macOS, которое превращает Novation Launchpad Mini
-MK3 в панель управления двумя деками rekordbox. С Launchpad можно ставить,
-вызывать и удалять Hot Cue, переключать стемы и менять тональность. Подсветка
-обновляется при загрузке трека и изменении состояния в rekordbox.
+MK3 в панель управления двумя деками rekordbox или Serato DJ Pro.
+Раскладки, слои и назначения можно редактировать перетаскиванием.
+Для каждого DJ-приложения сохраняется своя раскладка.
 
 ### Что понадобится
 
@@ -38,7 +38,31 @@ open "build/Launchpad Cue Bridge.app"
    выбери режим **3 Stems (VOCAL, INST, DRUMS)**.
    [Документация rekordbox по STEMS](https://rekordbox.com/en/support/faq/stems-7/)
 
-### Раскладка по умолчанию
+### Serato DJ Pro
+
+Поддержка Serato пока экспериментальная. Режим использует отдельный
+MIDI-порт и отдельную раскладку. Для DDJ-FLX4 нужен активированный Serato DJ Pro.
+[Условия Serato для DDJ-FLX4](https://serato.com/dj/hardware/pioneer-ddj-flx4)
+
+1. В меню **CUE → DJ** выбери **Serato DJ Pro**.
+2. Нажми **CUE → Установить MIDI-пресет Serato…**.
+3. В **Serato → Setup → MIDI** выбери **Launchpad Cue Bridge Serato**,
+   включи **Enable MIDI Device** и **Enable Output Lighting**, затем
+   выбери одноимённый пресет и нажми **Load**.
+   [Настройки MIDI Serato](https://support.serato.com/hc/en-us/articles/223446808-MIDI)
+
+В стандартной раскладке два блока по восемь Hot Cue занимают первые два
+ряда. Нижняя правая круглая кнопка работает как модификатор удаления,
+как и в rekordbox. Каталог Serato включает стемы, Stem FX, тональность,
+воспроизведение, петли, библиотеку, эффекты и сэмплер. Для сдвига
+тональности нужен **Pitch ’n Time DJ**.
+[О тональности в Serato](https://support.serato.com/hc/en-us/articles/207748178-Key-Shift-and-Key-Sync-with-Pitch-n-Time-DJ)
+
+Подсветка Hot Cue в режиме Serato использует MIDI-состояние точки.
+Занятый слот белый, пустой приглушённый. Пользовательские RGB-цвета Serato
+этот пресет не передаёт.
+
+### Раскладка по умолчанию в rekordbox
 
 ```text
 Дека 1       Дека 2
@@ -131,9 +155,8 @@ uv pip install --python "$support/venv/bin/python" pyrekordbox==0.5.0
 ## English
 
 A macOS menu bar app that turns a Novation Launchpad Mini MK3 into a
-two-deck controller for rekordbox. Use the Launchpad to set, trigger and
-delete Hot Cues, toggle stems and shift the key. Pad lights follow track
-loads and state changes in rekordbox.
+two-deck controller for rekordbox or Serato DJ Pro. Edit assignments
+and layers with drag-and-drop. Each DJ application has its own layout.
 
 ### Requirements
 
@@ -164,7 +187,29 @@ open "build/Launchpad Cue Bridge.app"
    select **3 Stems (VOCAL, INST, DRUMS)**.
    [rekordbox STEMS documentation](https://rekordbox.com/en/support/faq/stems-7/)
 
-### Default layout
+### Serato DJ Pro
+
+Serato support is experimental. It uses a separate virtual MIDI port and
+layout. The DDJ-FLX4 requires an activated copy of Serato DJ Pro.
+[Serato licensing for the DDJ-FLX4](https://serato.com/dj/hardware/pioneer-ddj-flx4)
+
+1. Select **Serato DJ Pro** in **CUE → DJ**.
+2. Select **CUE → Установить MIDI-пресет Serato…** (Install Serato preset).
+3. In **Serato → Setup → MIDI**, select **Launchpad Cue Bridge Serato**,
+   turn on **Enable MIDI Device** and **Enable Output Lighting**, select
+   the matching preset and click **Load**.
+   [Serato MIDI settings](https://support.serato.com/hc/en-us/articles/223446808-MIDI)
+
+The default layout places eight Hot Cues per deck in the first two rows.
+Hold the bottom-right round button and press a cue pad to delete that cue.
+The Serato catalog includes stems, Stem FX, key controls, transport, loops,
+browsing, effects and sampler controls. Key shifting requires **Pitch ’n
+Time DJ**. [Serato key controls](https://support.serato.com/hc/en-us/articles/207748178-Key-Shift-and-Key-Sync-with-Pitch-n-Time-DJ)
+
+Serato cue lights use MIDI slot status. Occupied slots light white and
+empty slots stay dim. This preset carries slot status only.
+
+### Default rekordbox layout
 
 ```text
 Deck 1       Deck 2

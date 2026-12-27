@@ -5,6 +5,7 @@ final class PadLayoutEditor: NSObject {
     private let window: NSWindow
     private let apply: (PadLayout) -> Void
     private let catalog: [RekordboxPadAction]
+    private let software: DJSoftware
     private let catalogView = ActionCatalogView()
     private var draft: LayoutDraft
     private lazy var surface = LaunchpadSurface(target: self, action: #selector(selectPad(_:)))
@@ -17,9 +18,11 @@ final class PadLayoutEditor: NSObject {
     private lazy var move = NSButton(title: "Переместить…", target: self, action: #selector(moveAction))
     private lazy var remove = NSButton(title: "Удалить", target: self, action: #selector(removeLayer))
 
-    init(layout: PadLayout, catalog: [RekordboxPadAction], apply: @escaping (PadLayout) -> Void) {
+    init(layout: PadLayout, catalog: [RekordboxPadAction], software: DJSoftware = .rekordbox,
+         apply: @escaping (PadLayout) -> Void) {
         draft = LayoutDraft(layout: layout)
         self.catalog = catalog
+        self.software = software
         self.apply = apply
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1024, height: 680),
@@ -28,7 +31,7 @@ final class PadLayoutEditor: NSObject {
             defer: false
         )
         super.init()
-        window.title = "Раскладка Launchpad Mini MK3"
+        window.title = "Раскладка Launchpad Mini MK3 · \(software.title)"
         window.isReleasedWhenClosed = false
         buildContent()
         refresh()
@@ -43,6 +46,8 @@ final class PadLayoutEditor: NSObject {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
+
+    func close() { window.close() }
 
     func activeLayerChanged(from previous: UUID, to current: UUID) {
         guard window.isVisible else { return }
@@ -160,7 +165,7 @@ final class PadLayoutEditor: NSObject {
     }
 
     @objc private func resetLayer() {
-        draft.resetLayer()
+        draft.resetLayer(to: software == .serato ? SeratoProfile.makeLayout() : .standard(legacy: nil))
         refresh()
     }
 
@@ -201,8 +206,16 @@ final class PadLayoutEditor: NSObject {
     }
 
     private func refreshCatalog(resetScroll: Bool = false) {
+        let category = catalogView.category
+        if software == .serato && category != .layers && category != .midi {
+            let entries = SeratoProfile.actions.filter { $0.category == category.rawValue }.map {
+                ActionCatalogView.Entry(title: $0.title, content: .action(.serato($0.note)))
+            }
+            catalogView.show(entries, resetScroll: resetScroll)
+            return
+        }
         let entries: [ActionCatalogView.Entry]
-        switch catalogView.category {
+        switch category {
         case .cues:
             entries = standardEntries(1...PadLayout.cueCount)
         case .stems:
@@ -227,7 +240,7 @@ final class PadLayoutEditor: NSObject {
         case .midi:
             let known = ["Воспроизведение", "Петли и переходы", "Библиотека", "Эффекты", "Сэмплер и панели"]
             entries = [.init(title: "Своё MIDI-действие…", content: .customMIDI)] +
-                catalog.filter { !known.contains($0.category) }.map {
+                catalog.filter { software == .rekordbox && !known.contains($0.category) }.map {
                     .init(title: $0.title, content: .action(.rekordbox($0.command)))
                 }
         }
@@ -251,7 +264,7 @@ final class PadLayoutEditor: NSObject {
         guard draft.selection != nil else { return }
         let alert = NSAlert()
         alert.messageText = "Своё MIDI-действие"
-        alert.informativeText = "Введите код канала 16 (9F00–9F7F для Note или BF00–BF7F для CC). Затем назначьте его через MIDI Learn в rekordbox."
+        alert.informativeText = "Введите код канала 16 (9F00–9F7F для Note или BF00–BF7F для CC). Затем назначьте его через MIDI Learn в \(software.title)."
         alert.addButton(withTitle: "Назначить")
         alert.addButton(withTitle: "Отмена")
         let name = NSTextField(frame: NSRect(x: 0, y: 31, width: 285, height: 23))
@@ -332,6 +345,16 @@ final class PadLayoutEditor: NSObject {
             let stem = StemPad.all[slot - PadLayout.cueCount - 1]
             let colors: [NSColor] = [.systemGreen, .systemRed, .systemBlue]
             return ("\(stem.fx ? "Stem FX" : "Stem") \(stem.part.shortName) · Дека \(stem.deck)", short, colors[stem.part.rawValue])
+        case let .serato(note):
+            guard let entry = SeratoProfile.action(for: note) else { return ("Без действия", "", .gray) }
+            let tint: NSColor
+            switch entry.kind {
+            case .cue: tint = .systemTeal
+            case let .stem(part): tint = [NSColor.systemGreen, .systemOrange, .systemRed, .systemBlue][part]
+            case let .key(up): tint = up ? .systemOrange : .systemPurple
+            case .control: tint = .systemBlue
+            }
+            return (entry.title, entry.short, tint)
         case let .rekordbox(code):
             let title = catalog.first { $0.command == code }?.title ?? code.hex
             let label = title.components(separatedBy: " · ").first ?? title

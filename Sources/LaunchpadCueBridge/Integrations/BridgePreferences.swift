@@ -13,17 +13,27 @@ struct BridgePreferences {
         nonmutating set { defaults.set(newValue, forKey: "LaunchpadColorBoost") }
     }
 
-    func loadLayout() -> PadLayout {
-        if let data = defaults.data(forKey: "LaunchpadPadLayers"),
+    var selectedSoftware: DJSoftware? {
+        get { defaults.string(forKey: "LaunchpadDJSoftware").flatMap(DJSoftware.init(rawValue:)) }
+        nonmutating set { defaults.set(newValue?.rawValue, forKey: "LaunchpadDJSoftware") }
+    }
+
+    private func layoutKey(for software: DJSoftware) -> String {
+        software == .rekordbox ? "LaunchpadPadLayers" : "LaunchpadSeratoPadLayers"
+    }
+
+    func loadLayout(for software: DJSoftware) -> PadLayout {
+        if let data = defaults.data(forKey: layoutKey(for: software)),
            let layout = try? PadLayout.decodeSavedLayout(from: data) {
             return layout
         }
+        if software == .serato { return SeratoProfile.makeLayout() }
         return .standard(legacy: defaults.array(forKey: "LaunchpadPadLayout") as? [Int])
     }
 
-    func saveLayout(_ layout: PadLayout) {
+    func saveLayout(_ layout: PadLayout, for software: DJSoftware) {
         if let data = try? JSONEncoder().encode(layout) {
-            defaults.set(data, forKey: "LaunchpadPadLayers")
+            defaults.set(data, forKey: layoutKey(for: software))
         }
     }
 }

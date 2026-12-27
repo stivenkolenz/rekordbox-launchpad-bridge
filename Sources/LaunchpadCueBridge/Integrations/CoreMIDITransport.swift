@@ -4,18 +4,15 @@ import Foundation
 
 @MainActor
 final class CoreMIDITransport {
-    static let portName = "Launchpad Cue Bridge"
-
     var onPads: (([MIDIMessage]) -> Void)?
-    var onFeedback: (([MIDIMessage]) -> Void)?
+    var onFeedback: ((DJSoftware, [MIDIMessage]) -> Void)?
     var onConnectionChange: ((_ padSourceChanged: Bool) -> Void)?
     var onDiagnostic: ((String) -> Void)?
 
     private var client: MIDIClientRef = 0
     private var output: MIDIPortRef = 0
     private var input: MIDIPortRef = 0
-    private var virtualSource: MIDIEndpointRef = 0
-    private var virtualDestination: MIDIEndpointRef = 0
+    private var virtualSources = [DJSoftware: MIDIEndpointRef]()
     private var launchpad: MIDIEndpointRef = 0
     private var launchpadSource: MIDIEndpointRef = 0
 
@@ -23,7 +20,7 @@ final class CoreMIDITransport {
 
     func start() -> Bool {
         guard client == 0 else { return true }
-        let name = Self.portName as CFString
+        let name = DJSoftware.rekordbox.portName as CFString
         guard MIDIClientCreateWithBlock(name, &client, { [weak self] notification in
             let event = notification.pointee.messageID
             guard event == .msgObjectAdded || event == .msgObjectRemoved ||
@@ -34,16 +31,27 @@ final class CoreMIDITransport {
         MIDIInputPortCreateWithBlock(client, "Launchpad pads" as CFString, &input, { [weak self] packets, _ in
             let messages = Self.decode(packets)
             if !messages.isEmpty { DispatchQueue.main.async { self?.onPads?(messages) } }
-        }) == noErr,
-        MIDISourceCreate(client, name, &virtualSource) == noErr,
-        MIDIDestinationCreateWithBlock(client, name, &virtualDestination, { [weak self] packets, _ in
-            let messages = Self.decode(packets)
-            if !messages.isEmpty { DispatchQueue.main.async { self?.onFeedback?(messages) } }
         }) == noErr else {
             stop()
             return false
         }
-        onDiagnostic?("Virtual MIDI port ready: \(Self.portName)")
+        for software in DJSoftware.allCases {
+            var source: MIDIEndpointRef = 0
+            var destination: MIDIEndpointRef = 0
+            let port = software.portName as CFString
+            guard MIDISourceCreate(client, port, &source) == noErr,
+                  MIDIDestinationCreateWithBlock(client, port, &destination, { [weak self] packets, _ in
+                      let messages = Self.decode(packets)
+                      if !messages.isEmpty {
+                          DispatchQueue.main.async { self?.onFeedback?(software, messages) }
+                      }
+                  }) == noErr else {
+                stop()
+                return false
+            }
+            virtualSources[software] = source
+            onDiagnostic?("Virtual MIDI port ready: \(software.portName)")
+        }
         discoverLaunchpad()
         return true
     }
@@ -53,15 +61,14 @@ final class CoreMIDITransport {
         client = 0
         output = 0
         input = 0
-        virtualSource = 0
-        virtualDestination = 0
+        virtualSources.removeAll()
         launchpad = 0
         launchpadSource = 0
     }
 
-    func sendToRekordbox(_ messages: [[UInt8]]) {
-        guard virtualSource != 0 else { return }
-        for bytes in messages { withPacket(bytes) { MIDIReceived(virtualSource, $0) } }
+    func send(_ messages: [[UInt8]], to software: DJSoftware) {
+        guard let source = virtualSources[software] else { return }
+        for bytes in messages { withPacket(bytes) { MIDIReceived(source, $0) } }
     }
 
     func setLights(_ lights: [UInt8: PadLight]) {

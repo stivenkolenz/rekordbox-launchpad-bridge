@@ -5,6 +5,15 @@ import BridgeCore
 @main
 struct LaunchpadCueBridgeApp {
     @MainActor static func main() {
+        if CommandLine.arguments.contains("--install-serato-preset") {
+            do {
+                print(try SeratoPreset.install().path)
+                return
+            } catch {
+                fputs(error.localizedDescription + "\n", stderr)
+                exit(EXIT_FAILURE)
+            }
+        }
         signal(SIGPIPE, SIG_IGN)
         let app = NSApplication.shared
         let controller = BridgeAppController()
@@ -19,7 +28,10 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
     private let verbose = CommandLine.arguments.contains("--verbose")
     private let preferences: BridgePreferences
     private let transport = CoreMIDITransport()
+    private var software: DJSoftware
     private var engine: BridgeEngine
+    private var inactiveEngines = [DJSoftware: BridgeEngine]()
+    private var rekordboxColorStatus = "Reading rekordbox cue colors"
     private var displayedLights = [UInt8: PadLight]()
 
     private let catalog: [RekordboxPadAction]
@@ -27,6 +39,7 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
     private var colorReader: RekordboxColors?
     private var statusItem: NSStatusItem?
     private let connectionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let softwareItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let cueItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let layerItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let colorItem = NSMenuItem(title: "Reading rekordbox cue colors", action: nil, keyEquivalent: "")
@@ -39,7 +52,11 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
     override init() {
         let preferences = BridgePreferences()
         self.preferences = preferences
-        engine = BridgeEngine(layout: preferences.loadLayout(), colorBoost: preferences.colorBoost)
+        let seratoRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.serato.seratodj").isEmpty
+        let rekordboxRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.pioneerdj.rekordboxdj").isEmpty
+        let initial: DJSoftware = preferences.selectedSoftware ?? (seratoRunning && !rekordboxRunning ? .serato : .rekordbox)
+        software = initial
+        engine = BridgeEngine(layout: preferences.loadLayout(for: initial), colorBoost: preferences.colorBoost, software: initial)
         if let url = Bundle.main.url(forResource: "Launchpad Cue Bridge.midi", withExtension: "csv"),
            let csv = try? String(contentsOf: url, encoding: .utf8) {
             catalog = RekordboxPadAction.parse(csv: csv)
@@ -52,15 +69,12 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         configureMenu()
         transport.onPads = { [weak self] in self?.routePads($0) }
-        transport.onFeedback = { [weak self] messages in
-            guard let self else { return }
-            engine.receiveFeedback(messages)
-            renderLights()
-            refreshCueCount()
+        transport.onFeedback = { [weak self] host, messages in
+            self?.receiveFeedback(messages, from: host)
         }
         transport.onConnectionChange = { [weak self] sourceChanged in
             guard let self else { return }
-            if sourceChanged { transport.sendToRekordbox(engine.router.disconnect()) }
+            if sourceChanged { transport.send(engine.router.disconnect(), to: software) }
             displayedLights.removeAll()
             refreshConnection()
             renderLights()
@@ -81,7 +95,7 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        transport.sendToRekordbox(engine.router.disconnect())
+        transport.send(engine.router.disconnect(), to: software)
         transport.setLights(Dictionary(uniqueKeysWithValues: PadLayout.allPads.map { ($0, .off) }))
         transport.stop()
     }
@@ -95,8 +109,10 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.title = "CUE"
         let menu = NSMenu()
-        for row in [connectionItem, cueItem, colorItem, layerItem] { menu.addItem(row) }
+        for row in [connectionItem, softwareItem, cueItem, colorItem, layerItem] { menu.addItem(row) }
         menu.addItem(withTitle: "Настроить раскладку…", action: #selector(showLayoutEditor), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Установить MIDI-пресет Serato…", action: #selector(installSeratoPreset), keyEquivalent: "")
+            .target = self
         let boost = menu.addItem(withTitle: "Насыщенные цвета", action: #selector(toggleColorBoost(_:)), keyEquivalent: "")
         boost.target = self
         boost.state = engine.colorBoost ? .on : .off
@@ -110,8 +126,74 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
         item.menu = menu
         statusItem = item
         refreshConnection()
+        refreshSoftwareMenu()
         refreshCueCount()
         refreshLayerMenu()
+    }
+
+    @objc private func installSeratoPreset() {
+        let alert = NSAlert()
+        do {
+            let url = try SeratoPreset.install()
+            alert.messageText = "Пресет Serato установлен"
+            alert.informativeText = "В Serato DJ Pro открой Setup → MIDI, включи порт Launchpad Cue Bridge Serato и Enable Output Lighting. Затем выбери \(url.deletingPathExtension().lastPathComponent) и нажми Load."
+        } catch {
+            alert.alertStyle = .warning
+            alert.messageText = "Не удалось установить пресет Serato"
+            alert.informativeText = error.localizedDescription
+        }
+        alert.runModal()
+    }
+
+    private func makeEngine(for software: DJSoftware) -> BridgeEngine {
+        BridgeEngine(layout: preferences.loadLayout(for: software), colorBoost: preferences.colorBoost, software: software)
+    }
+
+    @objc private func selectSoftware(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let chosen = DJSoftware(rawValue: raw), chosen != software else { return }
+        transport.send(engine.router.disconnect(), to: software)
+        inactiveEngines[software] = engine
+        editor?.close()
+        editor = nil
+        software = chosen
+        preferences.selectedSoftware = chosen
+        engine = inactiveEngines.removeValue(forKey: chosen) ?? makeEngine(for: chosen)
+        engine.colorBoost = preferences.colorBoost
+        refreshSoftwareMenu()
+        refreshLayerMenu()
+        refreshCueCount()
+        renderLights()
+    }
+
+    private func refreshSoftwareMenu() {
+        let menu = NSMenu()
+        for choice in DJSoftware.allCases {
+            let item = menu.addItem(withTitle: choice.title, action: #selector(selectSoftware(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = choice.rawValue
+            item.state = choice == software ? .on : .off
+        }
+        softwareItem.title = "DJ · \(software.title)"
+        softwareItem.submenu = menu
+        updateColorStatus()
+    }
+
+    private func updateColorStatus() {
+        colorItem.title = software == .rekordbox ? rekordboxColorStatus : "Serato · MIDI Output Lighting"
+        accessibilityItem.isHidden = software == .serato || AXIsProcessTrusted()
+    }
+
+    private func receiveFeedback(_ messages: [MIDIMessage], from host: DJSoftware) {
+        if verbose && host == .serato { log("Serato MIDI feedback: \(messages)") }
+        if host == software {
+            engine.receiveFeedback(messages)
+            renderLights()
+            refreshCueCount()
+        } else {
+            var inactive = inactiveEngines[host] ?? makeEngine(for: host)
+            inactive.receiveFeedback(messages)
+            inactiveEngines[host] = inactive
+        }
     }
 
     @objc private func showAbout() {
@@ -126,7 +208,7 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
 
     @objc private func showLayoutEditor() {
         if editor == nil {
-            editor = PadLayoutEditor(layout: layout, catalog: catalog) { [weak self] in self?.applyLayout($0) }
+            editor = PadLayoutEditor(layout: layout, catalog: catalog, software: software) { [weak self] in self?.applyLayout($0) }
         }
         editor?.show(layout: layout)
     }
@@ -141,14 +223,14 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
     @objc private func selectLayer(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID else { return }
         let previous = layout
-        transport.sendToRekordbox(engine.router.selectLayer(id))
+        transport.send(engine.router.selectLayer(id), to: software)
         layoutDidChange(from: previous)
         renderLights()
     }
 
     private func applyLayout(_ updated: PadLayout) {
         let previous = layout
-        transport.sendToRekordbox(engine.router.applyLayout(updated))
+        transport.send(engine.router.applyLayout(updated), to: software)
         layoutDidChange(from: previous, updateEditor: false)
         renderLights()
     }
@@ -157,7 +239,7 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
         let previous = layout
         for message in messages {
             let output = engine.router.route(message)
-            transport.sendToRekordbox(output)
+            transport.send(output, to: software)
             if verbose && !output.isEmpty { log("Launchpad pad \(message.number) → MIDI \(output)") }
         }
         layoutDidChange(from: previous)
@@ -166,7 +248,7 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
 
     private func layoutDidChange(from previous: PadLayout, updateEditor: Bool = true) {
         guard layout != previous else { return }
-        preferences.saveLayout(layout)
+        preferences.saveLayout(layout, for: software)
         refreshLayerMenu()
         if updateEditor && layout.activeID != previous.activeID {
             editor?.activeLayerChanged(from: previous.activeID, to: layout.activeID)
@@ -182,9 +264,15 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
     }
 
     private func applyColors(_ decks: [DeckFeedback], status: String) {
-        if colorItem.title != status { log(status) }
-        colorItem.title = status
-        accessibilityItem.isHidden = AXIsProcessTrusted()
+        if rekordboxColorStatus != status { log(status) }
+        rekordboxColorStatus = status
+        guard software == .rekordbox else {
+            var rekordbox = inactiveEngines[.rekordbox] ?? makeEngine(for: .rekordbox)
+            rekordbox.applyCueFeedback(decks)
+            inactiveEngines[.rekordbox] = rekordbox
+            return
+        }
+        updateColorStatus()
         engine.applyCueFeedback(decks)
         renderLights()
         refreshCueCount()
@@ -198,7 +286,7 @@ private final class BridgeAppController: NSObject, NSApplicationDelegate {
         if let counts = engine.cueCounts {
             cueItem.title = "Hot Cues  ·  Deck 1: \(counts[0])  ·  Deck 2: \(counts[1])"
         } else {
-            cueItem.title = "Waiting for rekordbox cue data"
+            cueItem.title = "Waiting for \(software.title) cue data"
         }
     }
 

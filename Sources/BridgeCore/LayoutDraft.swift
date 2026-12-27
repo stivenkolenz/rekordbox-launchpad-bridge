@@ -80,8 +80,8 @@ package struct LayoutDraft {
         moveSource = nil
     }
 
-    package mutating func resetLayer() {
-        layout.layers[layerIndex].bindings = PadLayout.standard(legacy: nil).activeLayer.bindings
+    package mutating func resetLayer(to standard: PadLayout = .standard(legacy: nil)) {
+        layout.layers[layerIndex].bindings = standard.activeLayer.bindings
         moveSource = nil
     }
 

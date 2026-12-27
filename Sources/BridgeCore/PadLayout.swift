@@ -3,6 +3,7 @@ import Foundation
 package enum PadAction: Codable, Equatable {
     case standard(Int)
     case rekordbox(PadMIDI)
+    case serato(UInt8)
     case custom(PadMIDI, String)
     case deleteCue
     case previousLayer

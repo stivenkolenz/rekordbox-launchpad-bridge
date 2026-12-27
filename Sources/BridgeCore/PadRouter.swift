@@ -2,13 +2,17 @@ import Foundation
 
 package struct PadRouter {
     package private(set) var layout: PadLayout
+    private let software: DJSoftware
     private var downPads = Set<UInt8>()
     private var heldOutputs = [UInt8: PadMIDI]()
     private(set) var deleteModifiers = Set<UInt8>()
 
     var activeOutputs: Set<PadMIDI> { Set(heldOutputs.values) }
 
-    package init(layout: PadLayout) { self.layout = layout }
+    package init(layout: PadLayout, software: DJSoftware = .rekordbox) {
+        self.layout = layout
+        self.software = software
+    }
 
     package mutating func route(_ message: MIDIMessage) -> [[UInt8]] {
         let pad = message.number
@@ -31,12 +35,19 @@ package struct PadRouter {
             deleteModifiers.insert(pad)
             return []
         case let .standard(slot):
-            guard (1...RekordboxNotes.standard.count).contains(slot),
+            guard software == .rekordbox, (1...RekordboxNotes.standard.count).contains(slot),
                   deleteModifiers.isEmpty || slot <= PadLayout.cueCount,
                   let command = PadMIDI(status: deleteModifiers.isEmpty ? 0x90 : 0x91,
                                         number: RekordboxNotes.standard[slot - 1]) else { return [] }
             return press(command, at: pad, velocity: message.value)
-        case let .rekordbox(command), let .custom(command, _):
+        case let .serato(note):
+            guard software == .serato, let action = SeratoProfile.action(for: note),
+                  let command = deleteModifiers.isEmpty ? action.command : action.deleteCommand else { return [] }
+            return press(command, at: pad, velocity: message.value)
+        case let .rekordbox(command):
+            guard software == .rekordbox, deleteModifiers.isEmpty else { return [] }
+            return press(command, at: pad, velocity: message.value)
+        case let .custom(command, _):
             guard deleteModifiers.isEmpty else { return [] }
             return press(command, at: pad, velocity: message.value)
         }
